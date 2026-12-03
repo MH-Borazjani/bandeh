@@ -1396,13 +1396,16 @@ def _product_row(
 
 # Fields the product list and single-product reads ask Directus for.
 # Same columns the ``products`` table has, so no extra field is needed.
+# Do NOT ask for "stock" or "reserved" here: those columns are dead on
+# the shared ``products`` table. Stock lives in the shop's
+# ``product_stock`` table and is attached by
+# ``services.stock_service.attach_stock``. Asking for the dead columns
+# would block removing them from Directus.
 PRODUCT_READ_FIELDS = [
     "id",
     "name",
     "description",
     "price_toman",
-    "stock",
-    "reserved",
     "image_path",
     "is_active",
     "category",

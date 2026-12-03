@@ -50,7 +50,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 import services.sms_service as sms_service
 from db.base import Base
 from db.models.order import Order, OrderItem
-from db.models.sms_log import SmsLog, SmsMessageType
+from db.models.sms_log import SmsLog, SmsMessageType, SmsStatus
 from db.models.user import User, UserRole
 from db.session import get_db
 from env_settings import get_settings
@@ -72,6 +72,18 @@ def make_transport(state: dict) -> httpx.MockTransport:
                 200,
                 json={"Value": "777001", "RetStatus": 1, "StrRetStatus": "Ok"},
             )
+        return httpx.Response(404, json={})
+
+    return httpx.MockTransport(handler)
+
+
+def make_failing_transport() -> httpx.MockTransport:
+    """A fake Meli Payamak panel: every send fails with HTTP 500."""
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path in ("/api/SendSMS/BaseServiceNumber", "/api/SendSMS/SendSMS"):
+            return httpx.Response(500, json={})
         return httpx.Response(404, json={})
 
     return httpx.MockTransport(handler)
@@ -249,6 +261,32 @@ async def main_async() -> None:
         )
         assert resp.status_code == 503, resp.status_code
         print("   [OK] reindex with Meilisearch unconfigured -> 503")
+
+        # 9. SMS failure -> 200, order shipped, sms_log row failed -------
+        order_c_id = await make_order("paid")
+        failing_client = MeliPayamakClient(
+            username="test-user",
+            api_key="<redacted>",
+            sender="10008888",
+            http_client=httpx.AsyncClient(
+                transport=make_failing_transport()
+            ),
+        )
+        sms_service.get_sms_client = lambda: failing_client  # noqa: SLF001
+        resp = http_client.post(
+            f"/internal/directus/orders/{order_c_id}/status",
+            json={"status": "shipped", "tracking_code": "TRK-FAIL"},
+            headers=FLOW_HEADER,
+        )
+        assert resp.status_code == 200, resp.status_code
+        assert resp.json()["status"] == "shipped", resp.json()
+        failed_rows = await sms_rows(
+            SmsMessageType.ORDER_TRACKING, str(order_c_id)
+        )
+        assert len(failed_rows) == 1, failed_rows
+        assert failed_rows[0].status == SmsStatus.FAILED, failed_rows[0]
+        print("   [OK] SMS failure -> 200, order shipped, sms_log failed")
+        sms_service.get_sms_client = lambda: client  # noqa: SLF001
     finally:
         sms_service.get_sms_client = orig_get_sms_client  # noqa: SLF001
         app.dependency_overrides.pop(get_db, None)

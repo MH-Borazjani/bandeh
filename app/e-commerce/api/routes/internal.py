@@ -27,11 +27,19 @@ the SMS.
 If ``DIRECTUS_FLOW_SECRET`` is unset, every endpoint here returns
 503. A missing or wrong secret returns 401. The secret is compared
 in constant time and never logged.
+
+If the tracking SMS fails, the order still returns 200 — the order
+is already shipped, and a failed SMS must not undo it. But the
+failure is NOT silent: it is written to the server log as a warning
+(with the order id only, no phone, no secret, no tracking code),
+and ``services/sms_service.py`` marks the ``sms_log`` row ``failed``.
+Check both the log and ``sms_log`` after a Flow run.
 """
 
 from __future__ import annotations
 
 import hmac
+import logging
 import uuid
 from typing import Annotated
 
@@ -54,6 +62,8 @@ from services.order_service import OrderError, load_order, update_order_fulfillm
 from services.search_index_service import sync_products_index
 
 router = APIRouter(prefix="/internal", tags=["internal"])
+
+logger = logging.getLogger("bandeh.internal")
 
 _FLOW_SECRET_HEADER = "X-Directus-Flow-Secret"
 
@@ -122,8 +132,13 @@ async def directus_update_order_status(
             from services.sms_service import send_tracking_sms
 
             await send_tracking_sms(db, updated_order)
-        except Exception:
-            pass
+        except Exception as exc:
+            # The order is already shipped; a failed SMS must not undo
+            # it. But never swallow it silently: log it (order id only)
+            # and let the sms_log row stay "failed" for the admin to see.
+            logger.warning(
+                "Tracking SMS failed for order %s: %s", order_id, exc
+            )
 
     return AdminOrderRead(
         id=updated_order.id,
