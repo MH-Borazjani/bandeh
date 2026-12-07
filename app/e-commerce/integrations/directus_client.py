@@ -125,6 +125,11 @@ class SiteSettings(TypedDict):
     # True when this site also sells second-hand goods. False hides the
     # whole used flow: condition labels, stars and the search filter.
     sells_used: bool
+    # True when this site offers the MCP section (the AI-connect box,
+    # the /mcp-guide page and the /mcp endpoint). False hides all of
+    # it: the box, the guide (404) and the endpoint (404). Per-site,
+    # so one site can offer MCP while another does not.
+    mcp_enabled: bool
     # The two promo boxes above the hero on the landing page, and the
     # intro of the MCP guide page. All editable in Directus; the links
     # are TEST values until the MCP server is deployed on the server.
@@ -273,6 +278,7 @@ FALLBACK_SITE_CONTENT: SiteContent = {
         "enamad_seal_code": "S6nwLjmqnP9H84VIqFaj0olAcSxyVyo3",
         "logo": None,
         "sells_used": False,
+        "mcp_enabled": True,
         "mcp_title": "هوش مصنوعی‌ات را به فروشگاهمون وصل کن؛ خرید با یک سوال",
         "mcp_text": (
             "دیگر لازم نیست دنبال کالا بگردی. به"
@@ -859,6 +865,7 @@ class DirectusClient:
                 "enamad_seal_code",
                 "logo",
                 "sells_used",
+                "mcp_enabled",
                 "mcp_title",
                 "mcp_text",
                 "mcp_url",
@@ -903,6 +910,11 @@ class DirectusClient:
             settings["logo"] = logo if isinstance(logo, str) else None
             sells_used = row.get("sells_used")
             settings["sells_used"] = sells_used is True
+            # MCP section: on by default. Only an explicit False in
+            # Directus turns it off; NULL (field not added yet) keeps
+            # it on, so existing sites keep working until the field
+            # exists and is switched off.
+            settings["mcp_enabled"] = row.get("mcp_enabled") is not False
             # Promo boxes + guide intro: a non-empty CMS value wins,
             # otherwise the hardcoded fallback stays.
             for key in (

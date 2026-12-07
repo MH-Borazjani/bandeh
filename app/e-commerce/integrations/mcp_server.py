@@ -556,6 +556,26 @@ async def get_payment_link(ctx: Context, order_id: str) -> dict:
 mcp: FastMCP = create_mcp_server()
 
 
+async def _mcp_enabled(fastapi_app: FastAPI) -> bool:
+    """Is the MCP section switched on for this site?
+
+    Reads ``site_settings.mcp_enabled`` through the cached site
+    content (Directus, then the hardcoded fallback). Any failure —
+    no shared HTTP client yet, Directus down, cache error — fails
+    OPEN (True): a CMS outage must never turn MCP off by accident.
+    """
+    try:
+        http_client = getattr(fastapi_app.state, "http_client", None)
+        if http_client is None:
+            return True
+        cache = await get_cache()
+        client = DirectusClient(http_client, cache=cache)
+        site = await client.get_site_content()
+        return site["settings"].get("mcp_enabled", True) is not False
+    except Exception:  # noqa: BLE001 - any failure fails open (MCP stays on)
+        return True
+
+
 class MCPAuthMiddleware:
     """Verify the Bearer PAT once per HTTP request; never block.
 
@@ -564,6 +584,13 @@ class MCPAuthMiddleware:
     read; a bad or revoked token behaves like no token at all. The
     FastAPI app is also stored in the scope (``genabay_app``) so tools
     can reach the shared httpx client.
+
+    The MCP section is a per-site switch in Directus
+    (``site_settings.mcp_enabled``). When it is off, this middleware
+    answers 404 for every /mcp request and the SDK app never runs —
+    the endpoint, the guide and the landing box all disappear together.
+    A CMS failure fails OPEN (MCP stays on): the fallback settings
+    have ``mcp_enabled`` True, so a Directus outage never kills MCP.
     """
 
     def __init__(self, app: ASGIApp, fastapi_app: FastAPI) -> None:
@@ -572,6 +599,17 @@ class MCPAuthMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope.get("type") == "http":
+            if not await _mcp_enabled(self.fastapi_app):
+                body = b'{"detail": "MCP is disabled on this site"}'
+                await send(
+                    {
+                        "type": "http.response.start",
+                        "status": 404,
+                        "headers": [[b"content-type", b"application/json"]],
+                    }
+                )
+                await send({"type": "http.response.body", "body": body})
+                return
             scope["genabay_app"] = self.fastapi_app
             headers = dict(scope.get("headers", []))
             auth = headers.get(b"authorization", b"").decode("utf-8", "ignore")

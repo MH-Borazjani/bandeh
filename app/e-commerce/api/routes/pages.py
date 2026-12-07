@@ -288,7 +288,12 @@ async def mcp_guide_page(
     Sections come from Directus (``mcp_guide_sections``), with a
     hardcoded fallback when the CMS is down; the intro and the link
     come from ``site_settings`` through the shared site content.
+    When this site has MCP switched off (``mcp_enabled`` False in
+    ``site_settings``), the whole guide is gone: 404.
     """
+    site = await directus.get_site_content()
+    if site["settings"].get("mcp_enabled", True) is False:
+        raise HTTPException(status_code=404, detail="MCP is disabled on this site")
     sections = await directus.get_mcp_guide_sections()
     response = templates.TemplateResponse(
         request=request,
@@ -360,19 +365,30 @@ def robots_txt() -> PlainTextResponse:
 
 
 @router.get("/sitemap.xml", response_class=Response)
-def sitemap_xml() -> Response:
-    """XML sitemap covering public storefront pages."""
+async def sitemap_xml(directus: DirectusClientDep) -> Response:
+    """XML sitemap covering public storefront pages.
+
+    The /mcp-guide entry is listed only when this site has MCP
+    switched on (``mcp_enabled`` in ``site_settings``).
+    """
+    site = await directus.get_site_content()
+    mcp_on = site["settings"].get("mcp_enabled", True) is not False
     urls = [
         ("/", "1.0", "daily"),
         ("/products", "0.9", "daily"),
         ("/categories", "0.8", "daily"),
-        ("/mcp-guide", "0.6", "monthly"),
-        ("/cart", "0.5", "weekly"),
-        ("/terms", "0.3", "monthly"),
-        ("/privacy", "0.3", "monthly"),
-        ("/returns", "0.3", "monthly"),
-        ("/contact", "0.3", "monthly"),
     ]
+    if mcp_on:
+        urls.append(("/mcp-guide", "0.6", "monthly"))
+    urls.extend(
+        [
+            ("/cart", "0.5", "weekly"),
+            ("/terms", "0.3", "monthly"),
+            ("/privacy", "0.3", "monthly"),
+            ("/returns", "0.3", "monthly"),
+            ("/contact", "0.3", "monthly"),
+        ]
+    )
     xml_lines = [
         '<?xml version="1.0" encoding="UTF-8"?>',
         '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',

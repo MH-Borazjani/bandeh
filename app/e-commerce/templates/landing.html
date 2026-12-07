@@ -15,6 +15,7 @@
      Every text and link comes from Directus (site_settings); the MCP
      link is a TEST value until the real MCP server is deployed. -->
 <section class="mb-6 lg:mb-8 space-y-3" aria-label="هوش مصنوعی و اینستاگرام">
+  {% if site.settings.mcp_enabled %}
   <div class="theme-bg-card theme-border border rounded-3xl p-5 sm:p-6 lg:p-7">
     <h2 class="text-lg sm:text-xl lg:text-2xl font-black theme-text-main leading-snug mb-2">{{ site.settings.mcp_title }}</h2>
     <p class="text-xs sm:text-sm theme-text-muted leading-relaxed mb-4">{{ site.settings.mcp_text }}</p>
@@ -41,6 +42,7 @@
       </a>
     </div>
   </div>
+  {% endif %}
   <div class="theme-bg-card theme-border border rounded-3xl p-5 sm:p-6 lg:p-7">
     <h2 class="text-lg sm:text-xl lg:text-2xl font-black theme-text-main leading-snug mb-2">{{ site.settings.instagram_title }}</h2>
     <p class="text-xs sm:text-sm theme-text-muted leading-relaxed mb-4">{{ site.settings.instagram_text }}</p>
