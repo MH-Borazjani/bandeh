@@ -595,12 +595,21 @@ class FinalCompletionTests(unittest.TestCase):
         self.assertIn("<loc>/</loc>", sitemap.text)
         self.assertIn("<loc>/products</loc>", sitemap.text)
 
-    def test_footer_trust_seals_present(self) -> None:
-        """Base footer contains Enamad and Samandehi badges (from the CMS)."""
+    def test_footer_enamad_seal_image_only(self) -> None:
+        """Base footer shows the Enamad seal image in its own box, no text card.
+
+        The old text card (shield + «اینماد» + «فعال») is gone by design:
+        the footer carries only the seal image, served by the shop
+        itself at /site/seal/enamad and linked to the trustseal page.
+        Samandehi is not in the footer at all (the user has no such
+        symbol and chose to remove its card).
+        """
         resp = self.client.get("/terms", headers={"Accept": "text/html"})
         self.assertEqual(resp.status_code, 200)
-        self.assertIn("اینماد", resp.text)
-        self.assertIn("ساماندهی", resp.text)
+        self.assertIn("/site/seal/enamad", resp.text)
+        self.assertIn("trustseal.enamad.ir", resp.text)
+        self.assertNotIn("اینماد", resp.text)
+        self.assertNotIn("ساماندهی", resp.text)
 
     # 6. Staff User Creation & Promotion ---------------------------------------
     def test_create_or_promote_staff_user_service(self) -> None:

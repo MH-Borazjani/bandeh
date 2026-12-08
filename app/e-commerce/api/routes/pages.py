@@ -29,6 +29,7 @@ try:
         DirectusClient,
         DirectusClientDep,
     )
+    from integrations.http_client import HttpClientDep
     from services.auth_service import mask_phone
 except ImportError:
     from auth import CurrentUserDep, mask_phone
@@ -40,6 +41,7 @@ except ImportError:
         DirectusClient,
         DirectusClientDep,
     )
+    from integrations.http_client import HttpClientDep
 
 router = APIRouter(tags=["pages"])
 
@@ -346,6 +348,46 @@ async def site_badge(file_id: str, directus: DirectusClientDep) -> Response:
     return response
 
 
+@router.get("/site/seal/enamad", response_class=Response)
+async def site_seal_enamad(
+    request: Request,
+    directus: DirectusClientDep,
+    http_client: HttpClientDep,
+) -> Response:
+    """Serve the Enamad trust-seal image through the shop itself.
+
+    The seal image lives on trustseal.enamad.ir and only answers when
+    the Referer matches the registered shop domain (no Referer → 400,
+    a foreign Referer → 403). A browser behind a VPN, or one that
+    blocks third-party trackers, therefore often shows a broken image
+    even though the seal itself is valid. The shop fetches the image
+    server-side with its own domain as Referer and serves the bytes,
+    so the footer image is same-origin and always loads. No seal
+    configured → 404; trustseal unhappy, or answering with anything
+    that is not an image → 502. Cached one hour so the seal stays
+    close to live without a fetch on every page view.
+    """
+    site = await directus.get_site_content()
+    seal_id = site["settings"].get("enamad_seal_id")
+    seal_code = site["settings"].get("enamad_seal_code")
+    if not seal_id or not seal_code:
+        raise HTTPException(status_code=404, detail="no Enamad seal configured")
+    host = request.headers.get("host", "")
+    referer = f"https://{host}/" if host else "https://genabay.ir/"
+    resp = await http_client.get(
+        "https://trustseal.enamad.ir/logo.aspx",
+        params={"id": seal_id, "Code": seal_code},
+        headers={"Referer": referer},
+    )
+    if resp.status_code != 200 or not resp.headers.get(
+        "content-type", ""
+    ).startswith("image/"):
+        raise HTTPException(status_code=502, detail="Enamad seal unavailable")
+    response = Response(content=resp.content, media_type="image/png")
+    response.headers["Cache-Control"] = "public, max-age=3600"
+    return response
+
+
 @router.get("/robots.txt", response_class=PlainTextResponse)
 def robots_txt() -> PlainTextResponse:
     """Direct web crawlers and indexers to allowed paths and sitemap."""
@@ -523,6 +565,7 @@ __all__ = [
     "service_worker",
     "site_badge",
     "site_logo",
+    "site_seal_enamad",
     "sitemap_xml",
     "terms_page",
     "ucp_well_known",

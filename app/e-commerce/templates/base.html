@@ -233,7 +233,7 @@
          hx-push-url="true"
          class="text-base lg:text-lg font-bold tracking-tight theme-text-main flex items-center gap-1.5 shrink-0">
         {% if site.settings.logo %}
-        <img src="/site/logo" alt="{{ site.settings.site_title }}" width="28" height="28" style="width:28px;height:28px" class="h-7 w-7 object-contain rounded">
+        <img src="/site/logo" alt="{{ site.settings.site_title }}" width="28" height="28" style="width:28px;height:28px" class="h-7 w-7 object-contain rounded-full">
         {% else %}
         <span class="theme-accent font-extrabold text-xl leading-none">■</span>
         {% endif %}
@@ -401,35 +401,19 @@
         {% endfor %}
       </nav>
       {% endif %}
-      <!-- Trust Seals (Enamad & Samandehi) — from the CMS, hidden when empty -->
-      {% if site.cert_badges %}
-      <div class="flex items-center justify-center gap-3 my-4" aria-label="نمادهای اعتماد الکترونیکی">
-        {% for badge in site.cert_badges %}
-        {% if badge.link %}<a href="{{ badge.link }}" target="_blank" rel="noopener" class="block">{% endif %}
-        <div class="theme-bg-card-subtle theme-border border rounded-2xl p-3 w-32 h-28 flex flex-col items-center justify-center text-center">
-          {% if badge.image %}
-          <img src="/site/badge/{{ badge.image }}" alt="{{ badge.name }}" class="w-9 h-9 object-contain mb-1.5">
-          {% else %}
-          <div class="w-9 h-9 rounded-full theme-bg-card flex items-center justify-center mb-1.5 theme-accent">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
-            </svg>
-          </div>
-          {% endif %}
-          <span class="text-[11px] font-bold theme-text-main leading-tight">{{ badge.name }}</span>
-          {% if badge.status_text %}<span class="text-[9px] theme-text-muted mt-0.5">{{ badge.status_text }}</span>{% endif %}
-        </div>
-        {% if badge.link %}</a>{% endif %}
-        {% endfor %}
-      </div>
-      {% endif %}
-      <!-- Enamad trust seal — per-site: id + Code come from
-           site_settings; both empty means this site has no seal.
-           The image is served live by trustseal.enamad.ir, so it
-           always shows the current seal state. -->
+      <!-- Enamad trust seal — the seal image in its own box, no text.
+           The image comes from the shop itself (/site/seal/enamad),
+           which fetches it from trustseal.enamad.ir with the right
+           Referer, so it loads even behind a VPN or a tracker blocker.
+           id + Code come from site_settings; both empty means this
+           site has no seal. -->
       {% if site.settings.enamad_seal_id and site.settings.enamad_seal_code %}
       <div class="flex items-center justify-center my-4" aria-label="نماد اعتماد الکترونیکی">
-        <a referrerpolicy="origin" target="_blank" href="https://trustseal.enamad.ir/?id={{ site.settings.enamad_seal_id }}&amp;Code={{ site.settings.enamad_seal_code }}"><img referrerpolicy="origin" src="https://trustseal.enamad.ir/logo.aspx?id={{ site.settings.enamad_seal_id }}&amp;Code={{ site.settings.enamad_seal_code }}" alt="نماد اعتماد الکترونیکی" style="cursor:pointer" code="{{ site.settings.enamad_seal_code }}"></a>
+        <a href="https://trustseal.enamad.ir/?id={{ site.settings.enamad_seal_id }}&amp;Code={{ site.settings.enamad_seal_code }}" target="_blank" rel="noopener" class="block">
+          <div class="theme-bg-card-subtle theme-border border rounded-2xl p-3 flex items-center justify-center">
+            <img src="/site/seal/enamad" alt="نماد اعتماد الکترونیکی" style="cursor:pointer">
+          </div>
+        </a>
       </div>
       {% endif %}
       <p class="font-bold theme-text-main mb-1">{{ site.settings.site_title }}{% if site.settings.title_suffix %} — {{ site.settings.title_suffix }}{% endif %}</p>

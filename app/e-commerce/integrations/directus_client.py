@@ -311,8 +311,12 @@ FALLBACK_SITE_CONTENT: SiteContent = {
         {"slug": "contact", "title": "تماس با ما", "body": "", "is_active": True},
     ],
     "cert_badges": [
-        {"name": "اینماد", "status_text": "در حال دریافت", "image": None, "link": None},
-        {"name": "ساماندهی", "status_text": "در حال دریافت", "image": None, "link": None},
+        {
+            "name": "اینماد",
+            "status_text": "فعال",
+            "image": None,
+            "link": "https://trustseal.enamad.ir/?id=8856743&Code=S6nwLjmqnP9H84VIqFaj0olAcSxyVyo3",
+        },
     ],
     "categories": list(FALLBACK_CATEGORIES),
 }

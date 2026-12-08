@@ -27,7 +27,9 @@ shows «دست دوم» + ★★★★☆, new shows «نو»), the sells_used s
 (condition alone, category + condition, text + condition), CMS legal
 pages (active renders CMS text, inactive 404s, missing falls back to
 the static template), the site fallback when Directus is down, and
-the /site/logo + /site/badge proxies.
+the /site/logo + /site/badge proxies, and the /site/seal/enamad proxy
+(the Enamad seal image served through the shop, with the shop's own
+domain as Referer, so it loads behind a VPN or a tracker blocker).
 """
 
 from __future__ import annotations
@@ -151,6 +153,8 @@ CMS_GUIDE_SECTIONS = [
 
 LOGO_BYTES = b"\x89PNG\r\n\x1a\nfake-png-bytes"
 
+SEAL_BYTES = b"\x89PNG\r\n\x1a\nfake-seal-png-bytes"
+
 
 def _filter_rows(rows: list[dict], query: dict[str, list[str]]) -> list[dict]:
     """Apply the Directus filters the client actually sends."""
@@ -198,6 +202,24 @@ def _mock_handler(settings: dict, logo_bytes: bytes | None):
         parsed = urlparse(str(request.url))
         parts = [p for p in parsed.path.split("/") if p]
         query = parse_qs(parsed.query)
+        # The Enamad seal host, mirroring its real Referer rule: the
+        # image only answers when the Referer is the shop's own domain
+        # (here the TestClient host, "testserver"). A "BAD" code stands
+        # in for an upstream error page (not an image).
+        if parsed.netloc == "trustseal.enamad.ir" and parsed.path == "/logo.aspx":
+            if query.get("Code", [""])[0] == "BAD":
+                return httpx.Response(
+                    200,
+                    content=b"<html>error</html>",
+                    headers={"Content-Type": "text/html"},
+                )
+            if request.headers.get("referer", "") == "https://testserver/":
+                return httpx.Response(
+                    200, content=SEAL_BYTES, headers={"Content-Type": "image/png"}
+                )
+            return httpx.Response(
+                403, content=b"forbidden", headers={"Content-Type": "text/html"}
+            )
         if len(parts) == 2 and parts[0] == "items" and parts[1] in collections:
             rows = _filter_rows(collections[parts[1]], query)
             return httpx.Response(200, json={"data": rows})
@@ -405,6 +427,39 @@ async def main_async() -> None:
     r = client_no_logo.get("/site/logo")
     assert r.status_code == 404, "no logo configured must 404 (header falls back to ■)"
     print("10. /site/logo + /site/badge proxy CMS files; traversal ids refused")
+
+    # --- 11. /site/seal/enamad proxies the Enamad seal image ---
+    # No seal configured (explicitly empty strings, as on server 2) → 404.
+    # (A missing key would keep the Genabay fallback seal, by design.)
+    no_seal_settings = dict(
+        CMS_SETTINGS, enamad_seal_id="", enamad_seal_code=""
+    )
+    client_no_seal = _make_client(settings=no_seal_settings)
+    r = client_no_seal.get("/site/seal/enamad")
+    assert r.status_code == 404, "no Enamad seal configured must 404"
+    # Seal configured: the shop fetches it with its own domain as
+    # Referer and serves the image bytes.
+    seal_settings = dict(
+        CMS_SETTINGS,
+        enamad_seal_id="8856743",
+        enamad_seal_code="S6nwLjmqnP9H84VIqFaj0olAcSxyVyo3",
+    )
+    client_seal = _make_client(settings=seal_settings)
+    r = client_seal.get("/site/seal/enamad")
+    assert r.status_code == 200, r.status_code
+    assert r.content == SEAL_BYTES, "/site/seal/enamad must serve the seal bytes"
+    assert r.headers["content-type"].startswith("image/png")
+    # Upstream answers with a non-image page → 502, never a broken image.
+    bad_settings = dict(seal_settings, enamad_seal_code="BAD")
+    client_bad = _make_client(settings=bad_settings)
+    r = client_bad.get("/site/seal/enamad")
+    assert r.status_code == 502, "a non-image upstream answer must 502"
+    # The footer carries only the seal image in its own box (no text card).
+    r = client_seal.get("/")
+    assert r.status_code == 200, r.status_code
+    assert "/site/seal/enamad" in r.text, "footer must use the shop seal proxy"
+    assert "trustseal.enamad.ir" in r.text, "footer seal must link to the trustseal page"
+    print("11. /site/seal/enamad proxies the seal image (404 without a seal, 502 on a bad upstream); footer shows only the image")
 
     # --- 12. Pre-search filters: chips in the header panel + live search ---
     # The landing page header panel must offer the filters BEFORE the
