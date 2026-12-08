@@ -12,6 +12,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
   <!-- PWA: installable app (manifest + theme color + touch icon) -->
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/favicon.ico" sizes="any">
@@ -29,6 +30,7 @@
   <style>
     /* Bandeh Design System: CSS Variables for Dark (default) and Light themes */
     :root, [data-theme="dark"], [data-theme="warm"] {
+      color-scheme: dark;
       --bg-page: #121110;
       --bg-card: #1c1a17;
       --bg-card-subtle: #25221e;
@@ -54,6 +56,7 @@
     }
 
     [data-theme="light"] {
+      color-scheme: light;
       --bg-page: #f1f5f9;
       --bg-card: #ffffff;
       --bg-card-subtle: #f8fafc;
