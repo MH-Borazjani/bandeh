@@ -421,8 +421,15 @@ def service_worker() -> Response:
 
 @router.get("/favicon.ico", response_class=Response)
 def favicon() -> Response:
-    """Serve the shop favicon (Ganabi logo) from the site root."""
-    content = (_STATIC_DIR / "favicon.ico").read_bytes()
+    """Serve the shop favicon (Ganabi logo) from the site root.
+
+    The .ico is a binary, so it may be missing from an image built
+    before the file reached the repo — answer 404, never 500.
+    """
+    path = _STATIC_DIR / "favicon.ico"
+    if not path.is_file():
+        return Response(status_code=404)
+    content = path.read_bytes()
     response = Response(content=content, media_type="image/x-icon")
     response.headers["Cache-Control"] = "public, max-age=86400"
     return response

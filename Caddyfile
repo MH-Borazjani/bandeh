@@ -33,9 +33,10 @@ http://{$DOMAIN:localhost} {
             header_up X-Real-IP {remote_host}
             header_up X-Forwarded-For {remote_host}
             header_up X-Forwarded-Proto {http.request.header.X-Forwarded-Proto}
-            health_uri /health
-            health_interval 10s
-            health_timeout 3s
+            # No active health check: there is only ONE upstream, so the
+            # check has no backup to fail over to — it only adds 503s
+            # ("no upstreams available") when a single slow probe times
+            # out. A dead web fails fast on its own (connection refused).
         }
     }
     handle {
@@ -92,10 +93,10 @@ http://directus.{$DOMAIN:localhost} {
         header_up X-Forwarded-For {remote_host}
         header_up X-Forwarded-Proto {scheme}
 
-        # Health check to ensure traffic is only routed to responsive containers
-        health_uri /health
-        health_interval 10s
-        health_timeout 3s
+        # No active health check: there is only ONE upstream, so the
+        # check has no backup to fail over to — it only adds 503s
+        # ("no upstreams available") when a single slow probe times
+        # out. A dead web fails fast on its own (connection refused).
     }
 
     # Security headers for TLS enforcement and cross-site protections

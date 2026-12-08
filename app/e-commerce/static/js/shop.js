@@ -378,7 +378,12 @@
     var p = window.location.pathname;
     var hash = window.location.hash;
     var isShop = (p === "/" && (!hash || hash === "#"));
-    var isCat = (hash.indexOf("categories") !== -1 || p.indexOf("/category") === 0);
+    var isCat = (
+      p === "/categories" ||
+      p.indexOf("/categories/") === 0 ||
+      p.indexOf("/category") === 0 ||
+      hash.indexOf("categories") !== -1
+    );
     var isCart = (p === "/cart" || p.indexOf("/cart/") === 0);
     var isAccount = (
       p.indexOf("/auth") === 0 ||
@@ -387,28 +392,68 @@
       p.indexOf("/login") === 0
     );
 
+    /* Desktop header nav: links carry nav-link-* classes. */
     var links = document.querySelectorAll("#desktop-nav a");
     links.forEach(function (l) {
       l.classList.remove("theme-accent", "font-bold");
-      l.classList.add("theme-text-muted");
+      l.classList.add("theme-text-muted", "hover:theme-text-main");
     });
     var shopL = document.querySelector("#desktop-nav .nav-link-shop");
     var catL = document.querySelector("#desktop-nav .nav-link-categories");
     var cartL = document.querySelector("#desktop-nav .nav-link-cart");
     var accL = document.querySelector("#desktop-nav .nav-link-account");
+    var activeDesktop = null;
     if (isShop && shopL) {
-      shopL.classList.add("theme-accent", "font-bold");
-      shopL.classList.remove("theme-text-muted");
+      activeDesktop = shopL;
     } else if (isCat && catL) {
-      catL.classList.add("theme-accent", "font-bold");
-      catL.classList.remove("theme-text-muted");
+      activeDesktop = catL;
     } else if (isCart && cartL) {
-      cartL.classList.add("theme-accent", "font-bold");
-      cartL.classList.remove("theme-text-muted");
+      activeDesktop = cartL;
     } else if (isAccount && accL) {
-      accL.classList.add("theme-accent", "font-bold");
-      accL.classList.remove("theme-text-muted");
+      activeDesktop = accL;
     }
+    if (activeDesktop) {
+      activeDesktop.classList.add("theme-accent", "font-bold");
+      activeDesktop.classList.remove("theme-text-muted", "hover:theme-text-main");
+    }
+
+    /* Mobile bottom nav: HTMX swaps only <main>, so this nav never
+       re-renders — without this the highlight stays on the old page
+       after every tap. Links have no nav-link-* class, so match by
+       href. The label is the direct-child span (the cart badge lives
+       inside a div, so :scope keeps it out). */
+    var bottomLinks = document.querySelectorAll("nav.fixed.bottom-0 a");
+    bottomLinks.forEach(function (l) {
+      var href = l.getAttribute("href") || "";
+      var key = null;
+      if (href === "/") {
+        key = "shop";
+      } else if (href === "/categories") {
+        key = "categories";
+      } else if (href === "/cart") {
+        key = "cart";
+      } else if (href === "/auth/account" || href === "/auth/login") {
+        key = "account";
+      }
+      var active =
+        (key === "shop" && isShop) ||
+        (key === "categories" && isCat) ||
+        (key === "cart" && isCart) ||
+        (key === "account" && isAccount);
+      l.classList.remove("theme-accent", "font-semibold", "text-[#d97706]");
+      l.classList.add("theme-text-muted", "hover:theme-text-main");
+      var label = l.querySelector(":scope > span");
+      if (label) {
+        label.classList.remove("font-bold");
+      }
+      if (active) {
+        l.classList.add("theme-accent", "font-semibold", "text-[#d97706]");
+        l.classList.remove("theme-text-muted", "hover:theme-text-main");
+        if (label) {
+          label.classList.add("font-bold");
+        }
+      }
+    });
   }
 
   /* Copy buttons (MCP link on the landing boxes and the guide page):
