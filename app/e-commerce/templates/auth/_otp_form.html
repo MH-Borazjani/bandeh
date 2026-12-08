@@ -5,13 +5,13 @@
   {% if error %}
   <p class="bg-red-950 border border-red-800 text-red-300 rounded-lg px-4 py-3 text-sm">{{ error }}</p>
   {% endif %}
-  <p class="text-neutral-300 text-sm">کد ۵ رقمی پیامک‌شده به <span>{{ phone }}</span> را وارد کن:</p>
+  <p class="theme-text-muted text-sm">کد ۵ رقمی پیامک‌شده به <span>{{ phone }}</span> را وارد کن:</p>
   <input type="hidden" name="phone" value="{{ phone }}">
   <div>
-    <label for="code" class="block mb-2 text-sm text-neutral-300">کد تایید</label>
+    <label for="code" class="block mb-2 text-sm theme-text-muted">کد تایید</label>
     <input id="code" name="code" type="text" inputmode="numeric" required
            maxlength="5" minlength="5" placeholder="•••••" autocomplete="one-time-code"
-           class="w-full bg-neutral-800 border border-neutral-700 rounded-lg px-4 py-3 text-center text-2xl tracking-[0.5em] placeholder-neutral-600 focus:outline-none focus:border-amber-500">
+           class="w-full theme-input rounded-lg px-4 py-3 text-center text-2xl tracking-[0.5em]">
   </div>
   <button type="submit"
           class="w-full theme-btn-accent font-bold rounded-lg py-3">

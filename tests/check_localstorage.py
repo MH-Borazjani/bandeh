@@ -108,8 +108,12 @@ def main() -> None:
     assert style is not None, "no <style> block in base.html"
     style_text = style.group(1).lower()
     assert '[data-theme="warm"]' in style_text
+    # Only the dark/warm block must stay white-free. The light theme
+    # legitimately uses white cards (that is the redesign), so scope
+    # the check to the part before the light-theme block.
+    dark_block = style_text.split('[data-theme="light"]')[0]
     for bad in ("#ffffff", "#fff", "white"):
-        assert bad not in style_text, f"warm theme contains {bad!r}"
+        assert bad not in dark_block, f"warm theme contains {bad!r}"
     assert "bandeh-theme" in base, "theme bootstrap script missing"
     print("   [OK] warm theme is dark-only (no white anywhere)")
 

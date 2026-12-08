@@ -198,8 +198,8 @@ class CraftbyteLayoutTests(unittest.TestCase):
         self.assertIn('href="/cart"', nav_html)
 
     def test_bottom_navigation_active_highlighting(self) -> None:
-        """Bottom nav highlights active section in amber based on route."""
-        amber_cls = "theme-accent font-semibold text-[#d97706]"
+        """Bottom nav highlights active section with the theme accent."""
+        amber_cls = "theme-accent font-semibold"
 
         # 1. Home page: Shop is active
         resp = self.client.get("/")

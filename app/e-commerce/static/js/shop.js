@@ -125,6 +125,11 @@
     } else {
       document.documentElement.classList.add("dark");
     }
+    /* Browser chrome (address bar) follows the theme too. */
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute("content", isLight ? "#ffffff" : "#121110");
+    }
     var button = document.getElementById("theme-toggle");
     if (button) {
       button.textContent = isLight ? "تیره" : "روشن";
@@ -192,8 +197,8 @@
     var isRound = button.classList.contains("rounded-full");
     var wrap = document.createElement("div");
     wrap.className = isRound
-      ? "flex items-center gap-0.5 rounded-full border border-neutral-700 theme-bg-card-subtle shrink-0 select-none"
-      : "flex items-center gap-0.5 rounded-xl border border-neutral-700 theme-bg-card-subtle shrink-0 select-none";
+      ? "flex items-center gap-0.5 rounded-full border theme-border theme-bg-card-subtle shrink-0 select-none"
+      : "flex items-center gap-0.5 rounded-xl border theme-border theme-bg-card-subtle shrink-0 select-none";
     wrap.setAttribute("data-stepper-for", id);
     var minus = document.createElement("button");
     minus.type = "button";
@@ -440,14 +445,14 @@
         (key === "categories" && isCat) ||
         (key === "cart" && isCart) ||
         (key === "account" && isAccount);
-      l.classList.remove("theme-accent", "font-semibold", "text-[#d97706]");
+      l.classList.remove("theme-accent", "font-semibold");
       l.classList.add("theme-text-muted", "hover:theme-text-main");
       var label = l.querySelector(":scope > span");
       if (label) {
         label.classList.remove("font-bold");
       }
       if (active) {
-        l.classList.add("theme-accent", "font-semibold", "text-[#d97706]");
+        l.classList.add("theme-accent", "font-semibold");
         l.classList.remove("theme-text-muted", "hover:theme-text-main");
         if (label) {
           label.classList.add("font-bold");
