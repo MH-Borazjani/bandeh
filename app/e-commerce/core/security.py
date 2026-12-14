@@ -51,11 +51,17 @@ def _load_security_config() -> tuple[str, bool]:
         cookie_secure = settings.environment == "production"
         return secret_key, cookie_secure
     except Exception:
-        secret_key = (
-            os.environ.get("SECRET_KEY")
-            or os.environ.get("BANDEH_SECRET_KEY")
-            or "dev-only-insecure-key-do-not-use-in-production"
+        secret_key = os.environ.get("SECRET_KEY") or os.environ.get(
+            "BANDEH_SECRET_KEY"
         )
+        if not secret_key or len(secret_key) < 32:
+            # Never fall back to a known/public key: a config mistake
+            # must crash loudly at startup, not silently sign sessions
+            # with a secret anyone can read in the public repo.
+            raise RuntimeError(
+                "SECRET_KEY is missing or shorter than 32 characters; "
+                "refusing to start without a real signing secret."
+            ) from None
         cookie_secure = os.environ.get("BANDEH_COOKIE_SECURE", "0") == "1"
         return secret_key, cookie_secure
 
