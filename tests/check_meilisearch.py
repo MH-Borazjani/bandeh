@@ -64,6 +64,11 @@ from integrations.meilisearch_client import (
     get_meilisearch_client_dep,
 )
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.scheduler import SearchIndexTask
 from services.search_index_service import index_document, sync_products_index
 from services.search_service import search_products
@@ -445,6 +450,7 @@ async def main_async() -> None:
     app.dependency_overrides[get_db] = test_get_db
     app.dependency_overrides[get_directus_client] = lambda: _FakeDirectusClient()
     staff_client = TestClient(app)
+    install_csrf(staff_client)
     try:
         # 9a. Guest: 401.
         resp = staff_client.post("/admin/search/reindex")

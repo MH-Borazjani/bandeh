@@ -53,6 +53,11 @@ from db.session import get_db
 from integrations.directus_client import get_directus_client
 from integrations.zibal_client import ZibalClient, get_zibal_client
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.payment_service import release_expired_reservations
 from services.session_service import create_database_session
 
@@ -195,6 +200,7 @@ async def main_async() -> None:
         lambda: _FakeDirectusClient(fridge_id, tv_id)
     )
     client = TestClient(app)
+    install_csrf(client)
 
     async with Session() as s:
         customer = User(phone="09121111111", role=UserRole.CUSTOMER, is_active=True)
@@ -225,6 +231,7 @@ async def main_async() -> None:
 
     def set_session(cookie: str | None) -> None:
         client.cookies.clear()
+        install_csrf(client)
         if cookie:
             client.cookies.set(SESSION_COOKIE_NAME, cookie)
 

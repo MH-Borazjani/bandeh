@@ -57,6 +57,11 @@ from db.session import get_db  # noqa: E402
 from integrations.directus_client import get_directus_client  # noqa: E402
 from integrations.zibal_client import ZibalClient, get_zibal_client  # noqa: E402
 from main import app  # noqa: E402
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.session_service import create_database_session  # noqa: E402
 
 
@@ -215,6 +220,7 @@ class PurchasePathTests(unittest.TestCase):
         app.dependency_overrides[get_directus_client] = lambda: fake_cms
 
         cls.client = TestClient(app)
+        install_csrf(cls.client)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -224,6 +230,7 @@ class PurchasePathTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.client.cookies.clear()
+        install_csrf(self.client)
 
     def test_cart_page_returns_200_and_renders_design_system(self) -> None:
         """Cart page must return 200, contain Persian titles, empty state, and shop.js."""

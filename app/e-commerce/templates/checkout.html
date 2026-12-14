@@ -382,7 +382,8 @@
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Accept": "application/json"
+            "Accept": "application/json",
+            "X-CSRF-Token": window.BandehCsrfToken ? window.BandehCsrfToken() : ""
           },
           body: JSON.stringify({
             items: items,
@@ -413,7 +414,8 @@
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "Accept": "application/json"
+            "Accept": "application/json",
+            "X-CSRF-Token": window.BandehCsrfToken ? window.BandehCsrfToken() : ""
           }
         });
 

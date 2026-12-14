@@ -141,6 +141,7 @@
 
       {% if order.can_pay %}
       <form action="/payments/{{ order.id }}/start" method="post" class="mt-4">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit"
                 class="w-full theme-btn-accent font-bold py-3.5 px-6 rounded-xl text-sm min-h-[48px] flex items-center justify-center gap-1.5 shadow-lg">
           <span>پرداخت آنلاین سفارش</span>

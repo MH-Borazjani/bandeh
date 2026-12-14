@@ -55,6 +55,7 @@
       </div>
       {% endif %}
       <form action="/auth/tokens" method="post" class="flex gap-2 mb-3">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <input type="text" name="name" placeholder="نام توکن، مثلاً ChatGPT در موبایل" maxlength="80"
                class="flex-1 min-w-0 theme-bg-card theme-border border rounded-xl px-3 py-2.5 text-xs theme-text-main">
         <button type="submit"
@@ -72,6 +73,7 @@
           <span class="theme-text-muted">باطل شده</span>
           {% else %}
           <form action="/auth/tokens/{{ token.id }}/revoke" method="post">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
             <button type="submit" class="text-red-400 hover:text-red-300 font-semibold">باطل کردن</button>
           </form>
           {% endif %}
@@ -89,12 +91,14 @@
     <div class="theme-bg-card theme-border border rounded-2xl p-4 sm:p-5">
       <h3 class="text-xs font-bold theme-text-main mb-3 pb-2 border-b theme-border">تنظیمات ورود و خروج</h3>
       <form action="/auth/logout" method="post" class="mb-2.5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit"
                 class="w-full theme-btn-secondary font-bold rounded-xl py-3 text-xs min-h-[44px]">
           خروج از حساب کاربری
         </button>
       </form>
       <form action="/auth/logout-everywhere" method="post">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
         <button type="submit"
                 class="w-full theme-text-muted hover:text-red-400 text-xs py-2 transition-colors">
           خروج از تمامی دستگاه‌ها

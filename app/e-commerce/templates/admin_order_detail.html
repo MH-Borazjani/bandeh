@@ -63,6 +63,7 @@
   {% if order.status == 'paid' %}
   <!-- Status is PAID: Admin can change to SHIPPED and provide tracking code -->
   <form method="post" action="/admin/orders/{{ order.id }}/status" class="space-y-4">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
     <input type="hidden" name="status" value="shipped">
     <div>
       <label for="tracking_code" class="block text-xs font-semibold theme-text-main mb-1.5">
@@ -87,6 +88,7 @@
   <!-- Status is SHIPPED: Admin can update tracking code OR change to DELIVERED -->
   <div class="space-y-4">
     <form method="post" action="/admin/orders/{{ order.id }}/status" class="space-y-3">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="status" value="shipped">
       <div>
         <label for="tracking_code_update" class="block text-xs font-semibold theme-text-main mb-1.5">
@@ -107,6 +109,7 @@
     </form>
 
     <form method="post" action="/admin/orders/{{ order.id }}/status">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
       <input type="hidden" name="status" value="delivered">
       <input type="hidden" name="tracking_code" value="{{ order.tracking_code or '' }}">
       <button type="submit"

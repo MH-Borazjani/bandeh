@@ -65,6 +65,11 @@ from integrations.directus_client import (
 )
 from integrations.zibal_client import ZibalClient, ZibalError, get_zibal_client
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from schema.admin import AdminOverviewRead
 from schema.order_api import OrderItemCreate
 from schema.payment_api import (
@@ -430,6 +435,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         no_token_cookie = await self._mint_cookie(inactive_user, with_db_session=False)
         client = TestClient(app)
+        install_csrf(client)
 
         # Fallback cookie path must deny inactive user
         client.cookies.set(SESSION_COOKIE_NAME, no_token_cookie)
@@ -438,6 +444,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         # Refresh endpoint must deny inactive user and clear cookies
         client.cookies.clear()
+        install_csrf(client)
         client.cookies.set(REFRESH_COOKIE_NAME, refresh_token)
         r_ref = client.post("/auth/refresh")
         self.assertEqual(r_ref.status_code, 401)
@@ -453,6 +460,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
             await s.commit()
 
         client = TestClient(app)
+        install_csrf(client)
         # Rotate once legitimately
         client.cookies.set(REFRESH_COOKIE_NAME, old_refresh)
         r1 = client.post("/auth/refresh")
@@ -460,6 +468,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         # Replay stolen old_refresh -> must revoke all refresh tokens AND all DB sessions!
         client.cookies.clear()
+        install_csrf(client)
         client.cookies.set(REFRESH_COOKIE_NAME, old_refresh)
         r2 = client.post("/auth/refresh")
         self.assertEqual(r2.status_code, 401)
@@ -499,6 +508,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
 
         admin_cookie = await self._mint_cookie(admin, with_db_session=True)
         client = TestClient(app)
+        install_csrf(client)
         client.cookies.set(SESSION_COOKIE_NAME, admin_cookie)
         r = client.get("/admin/overview")
         self.assertEqual(r.status_code, 200)
@@ -535,6 +545,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
         try:
             cookie = await self._mint_cookie(user, with_db_session=True)
             client = TestClient(app)
+            install_csrf(client)
             client.cookies.set(SESSION_COOKIE_NAME, cookie)
 
             # Create normal order -> start payment when gateway is unreachable -> 502 + free hold
@@ -687,6 +698,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
         try:
             cookie = await self._mint_cookie(admin, with_db_session=True)
             client = TestClient(app)
+            install_csrf(client)
             client.cookies.set(SESSION_COOKIE_NAME, cookie)
 
             overview = AdminOverviewRead.model_validate(client.get("/admin/overview").json())

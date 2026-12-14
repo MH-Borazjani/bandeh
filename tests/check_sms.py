@@ -70,6 +70,11 @@ from integrations.sms import (
     get_sms_client,
 )
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.auth_service import request_otp
 from services.order_service import load_order
 from services.scheduler import FailedPaymentReminderTask
@@ -511,6 +516,7 @@ async def main_async() -> None:
     sms_service.get_sms_client = lambda: client  # noqa: SLF001
     try:
         http_client = TestClient(app)
+        install_csrf(http_client)
 
         async def mint_session(user: User) -> str:
             async with Session() as s:

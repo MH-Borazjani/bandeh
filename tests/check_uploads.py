@@ -51,6 +51,11 @@ from db.models.user import User, UserRole
 from db.session import get_db
 from integrations.directus_client import get_directus_client
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.session_service import create_database_session
 from services.upload_service import (
     MAX_UPLOAD_SIZE,
@@ -124,6 +129,7 @@ async def main_async() -> None:
     app.dependency_overrides[get_upload_dir] = lambda: tmp
     app.dependency_overrides[get_directus_client] = lambda: _FakeDirectusClient()
     client = TestClient(app)
+    install_csrf(client)
 
     async with Session() as s:
         staff = User(phone="09123333333", role=UserRole.STAFF, is_active=True)
@@ -155,6 +161,7 @@ async def main_async() -> None:
 
     def set_session(cookie: str | None) -> None:
         client.cookies.clear()
+        install_csrf(client)
         if cookie:
             client.cookies.set(SESSION_COOKIE_NAME, cookie)
 

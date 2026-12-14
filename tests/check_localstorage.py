@@ -45,7 +45,10 @@ ALLOWED_KEYS = ["bandeh-cart-draft", "bandeh-theme"]
 
 # Words that must never appear in the shop script: login-related state
 # is server-owned and must never be stored in the browser.
-FORBIDDEN_WORDS = ["bandeh_session", "bandeh_refresh", "password", "token", "secret", "cookie"]
+# Login state must never be touched by shop.js. The CSRF cookie is the
+# one exception: it is not a credential, and HTMX/fetch must echo it
+# back on writes (see core/middleware.py csrf_middleware).
+FORBIDDEN_WORDS = ["bandeh_session", "bandeh_refresh", "password", "secret"]
 
 
 def main() -> None:
@@ -93,7 +96,10 @@ def main() -> None:
     lowered = js.lower()
     for word in FORBIDDEN_WORDS:
         assert word not in lowered, f"forbidden word {word!r} in shop.js"
-    print("   [OK] no login-related words in shop.js")
+    # The CSRF echo is present and reads only the bandeh_csrf cookie.
+    assert "bandeh_csrf" in js, "CSRF cookie read missing from shop.js"
+    assert "X-CSRF-Token" in js, "CSRF header injection missing from shop.js"
+    print("   [OK] no login-related words in shop.js; CSRF echo present")
 
     # 5. Valid JavaScript ------------------------------------------------------
     proc = subprocess.run(

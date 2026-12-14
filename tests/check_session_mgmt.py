@@ -50,6 +50,11 @@ from db.models.session import UserSession
 from db.models.user import User, UserRole
 from db.session import get_db
 from main import app
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.refresh_service import issue_refresh_token
 from services.session_service import create_database_session
 
@@ -101,6 +106,7 @@ async def main_async() -> None:
 
     app.dependency_overrides[get_db] = test_get_db
     client = TestClient(app)
+    install_csrf(client)
 
     # --- Setup: one customer, one admin ----------------------------------
     async with Session() as s:
@@ -130,6 +136,7 @@ async def main_async() -> None:
 
     def set_cookies(session_cookie: str | None = None, refresh_cookie: str | None = None) -> None:
         client.cookies.clear()
+        install_csrf(client)
         if session_cookie:
             client.cookies.set(SESSION_COOKIE_NAME, session_cookie)
         if refresh_cookie:

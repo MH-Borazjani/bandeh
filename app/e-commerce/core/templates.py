@@ -104,8 +104,24 @@ def _site_context_processor(request: object) -> dict[str, object]:
     return {"site": site}
 
 
+def _csrf_context_processor(request: object) -> dict[str, object]:
+    """Provide ``csrf_token`` for hidden fields in plain POST forms.
+
+    The CSRF middleware mints/validates the token and stores it on
+    ``request.state`` before the route renders, so the form field and
+    the response cookie always carry the same value.
+    """
+    state = getattr(request, "state", None)
+    token = getattr(state, "csrf_token", None) if state is not None else None
+    if not isinstance(token, str):
+        cookies = getattr(request, "cookies", {})
+        token = cookies.get("bandeh_csrf", "") if hasattr(cookies, "get") else ""
+    return {"csrf_token": token}
+
+
 templates.context_processors.append(_htmx_context_processor)
 templates.context_processors.append(_site_context_processor)
+templates.context_processors.append(_csrf_context_processor)
 
 __all__ = [
     "TEMPLATES_DIR",

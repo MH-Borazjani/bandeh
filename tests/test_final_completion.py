@@ -59,13 +59,17 @@ from db.models.product_stock import ProductStock  # noqa: E402
 from db.models.sms_log import SmsLog  # noqa: E402
 from db.models.user import User, UserRole  # noqa: E402
 from db.session import get_db  # noqa: E402
-from integrations.directus_client import get_directus_client  # noqa: E402
 from integrations.sms import (  # noqa: E402
     _DEV_SENT_MESSAGES,
     MeliPayamakClient,
     MeliPayamakError,
 )
 from main import app  # noqa: E402
+
+try:
+    from csrf_helper import install_csrf
+except ModuleNotFoundError:  # run as tests.<module> from repo root
+    from tests.csrf_helper import install_csrf
 from services.order_service import create_order  # noqa: E402
 from services.scheduler import ReservationCleanupTask  # noqa: E402
 from services.session_service import create_database_session  # noqa: E402
@@ -211,6 +215,7 @@ class FinalCompletionTests(unittest.TestCase):
 
         asyncio.run(seed_users())
         cls.client = TestClient(app)
+        install_csrf(cls.client)
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -225,6 +230,7 @@ class FinalCompletionTests(unittest.TestCase):
         """Guest gets 401/303, customer gets 403, staff and admin get 200."""
         # Guest
         self.client.cookies.clear()
+        install_csrf(self.client)
         resp = self.client.get("/admin/orders", headers={"Accept": "application/json"})
         self.assertEqual(resp.status_code, 401)
 

@@ -27,6 +27,24 @@
     window.localStorage.setItem(key, value);
   }
 
+  /* --- CSRF token ---------------------------------------------------- */
+  /* The server sets a signed bandeh_csrf cookie; every state-changing
+   * request must echo it back. HTMX gets it as a header automatically
+   * here; inline fetch() code reads it via window.BandehCsrfToken().
+   * Plain forms carry it as a hidden field rendered by the server. */
+  function csrfToken() {
+    var match = document.cookie.match(/(?:^|;\s*)bandeh_csrf=([^;]*)/);
+    return match ? decodeURIComponent(match[1]) : "";
+  }
+  window.BandehCsrfToken = csrfToken;
+
+  document.body.addEventListener("htmx:configRequest", function (event) {
+    var token = csrfToken();
+    if (token) {
+      event.detail.headers["X-CSRF-Token"] = token;
+    }
+  });
+
   /* --- Cart draft ---------------------------------------------------- */
 
   function getCartDraft() {

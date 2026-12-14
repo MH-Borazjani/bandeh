@@ -23,12 +23,18 @@ from __future__ import annotations
 
 import os
 import re
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 from typing import Annotated
 
 from fastapi import Depends, HTTPException, Request, Response
-from itsdangerous import BadSignature, SignatureExpired, URLSafeTimedSerializer
+from itsdangerous import (
+    BadSignature,
+    SignatureExpired,
+    URLSafeSerializer,
+    URLSafeTimedSerializer,
+)
 
 from db.models.user import User, UserRole
 from db.session import DbSessionDep
@@ -39,6 +45,15 @@ _PHONE_RE = re.compile(r"^09\d{9}$")
 SESSION_COOKIE_NAME = "bandeh_session"
 # 30 days session lifetime in seconds
 SESSION_MAX_AGE = 60 * 60 * 24 * 30
+
+# CSRF double-submit token: the server sets it as a cookie, and every
+# state-changing browser request must echo it back in a header (HTMX /
+# fetch) or a hidden form field. A cross-site attacker cannot read the
+# cookie, so a forged request cannot present a matching token. The
+# token is signed, so a subdomain cannot plant a valid cookie either.
+CSRF_COOKIE_NAME = "bandeh_csrf"
+CSRF_HEADER_NAME = "x-csrf-token"
+CSRF_FORM_FIELD = "csrf_token"
 
 
 def _load_security_config() -> tuple[str, bool]:
@@ -94,6 +109,45 @@ def read_oauth_data(token: str, salt: str, max_age: int) -> dict[str, str] | Non
     except (BadSignature, SignatureExpired):
         return None
     return data if isinstance(data, dict) else None
+
+
+# --- CSRF token -------------------------------------------------------------
+def _csrf_serializer() -> URLSafeSerializer:
+    return URLSafeSerializer(_SECRET_KEY, salt="bandeh-csrf")
+
+
+def new_csrf_token() -> str:
+    """Mint a signed CSRF token (random nonce, HMAC-signed)."""
+    return _csrf_serializer().dumps(secrets.token_urlsafe(32))
+
+
+def verify_csrf_token(token: str | None) -> bool:
+    """True when ``token`` carries a valid signature from this server."""
+    if not token:
+        return False
+    try:
+        nonce = _csrf_serializer().loads(token)
+    except BadSignature:
+        return False
+    return isinstance(nonce, str) and len(nonce) >= 32
+
+
+def set_csrf_cookie(response: Response, token: str) -> None:
+    """Store the CSRF token where page JS can read it (not HttpOnly).
+
+    SameSite=Lax matches the session cookie. The cookie is not a
+    credential by itself: it only proves the request came from a page
+    this server rendered, because only same-origin code can read it.
+    """
+    response.set_cookie(
+        key=CSRF_COOKIE_NAME,
+        value=token,
+        max_age=SESSION_MAX_AGE,
+        httponly=False,
+        samesite="lax",
+        secure=COOKIE_SECURE,
+        path="/",
+    )
 
 
 def create_session(

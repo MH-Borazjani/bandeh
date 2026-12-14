@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Middleware for the Bandeh app: logging + timing, CORS, security headers, rate limiting.
+"""Middleware for the Bandeh app: logging + timing, CORS, security headers, rate limiting, CSRF.
 
 Why middleware lives here (and not in the routes): a middleware runs for
 EVERY request, before any route sees it. That is the right place for
@@ -27,6 +27,7 @@ order is: logging -> CORS -> security headers -> rate limiting -> route.
 
 from __future__ import annotations
 
+import hmac
 import logging
 import os
 import time
@@ -246,14 +247,109 @@ async def rate_limit_middleware(
     return await call_next(request)
 
 
+# Callers that authenticate with a header, not cookies, cannot be
+# forged cross-site (a foreign page cannot set those headers without a
+# CORS preflight this app never approves): MCP and the agent protocols
+# use a Bearer token, Directus Flow webhooks use a shared secret.
+_CSRF_EXEMPT_PREFIXES = ("/acp/", "/ucp/", "/internal/")
+_CSRF_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+
+async def csrf_middleware(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+) -> Response:
+    """Double-submit CSRF protection for cookie-authenticated writes.
+
+    The session cookie is ambient authority: the browser attaches it
+    to requests a foreign site triggers, too. SameSite=Lax already
+    stops cross-site POST cookies; this token check is the complete
+    defense. Every response carries a signed ``bandeh_csrf`` cookie
+    (minted here when missing or invalid, exposed to templates as
+    ``csrf_token``), and a state-changing request that carries the
+    session or refresh cookie must echo the token back in the
+    ``X-CSRF-Token`` header (HTMX/fetch) or the ``csrf_token`` form
+    field (plain forms). Requests without ambient cookies (login,
+    Bearer APIs, webhooks) have nothing to forge and pass through.
+    """
+    from core.security import (
+        CSRF_COOKIE_NAME,
+        new_csrf_token,
+        set_csrf_cookie,
+        verify_csrf_token,
+    )
+
+    cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
+    minted = not verify_csrf_token(cookie_token)
+    if minted:
+        cookie_token = new_csrf_token()
+    request.state.csrf_token = cookie_token
+
+    response = await _csrf_guard(request, call_next, cookie_token)
+    if minted:
+        set_csrf_cookie(response, cookie_token)
+    return response
+
+
+async def _csrf_guard(
+    request: Request,
+    call_next: Callable[[Request], Awaitable[Response]],
+    cookie_token: str,
+) -> Response:
+    from core.security import (
+        CSRF_FORM_FIELD,
+        CSRF_HEADER_NAME,
+        REFRESH_COOKIE_NAME,
+        SESSION_COOKIE_NAME,
+    )
+
+    if request.method in _CSRF_SAFE_METHODS:
+        return await call_next(request)
+    path = request.url.path
+    if path == "/mcp" or path.startswith(_CSRF_EXEMPT_PREFIXES):
+        return await call_next(request)
+    if "authorization" in request.headers:
+        return await call_next(request)
+    if not (
+        request.cookies.get(SESSION_COOKIE_NAME)
+        or request.cookies.get(REFRESH_COOKIE_NAME)
+    ):
+        return await call_next(request)
+
+    submitted = request.headers.get(CSRF_HEADER_NAME)
+    if not submitted:
+        content_type = request.headers.get("content-type", "")
+        if content_type.startswith(
+            ("application/x-www-form-urlencoded", "multipart/form-data")
+        ):
+            form = await request.form()
+            value = form.get(CSRF_FORM_FIELD)
+            submitted = value if isinstance(value, str) else None
+
+    if not submitted or not hmac.compare_digest(submitted, cookie_token):
+        detail_msg = "درخواست نامعتبر است. صفحه را تازه‌سازی کنید و دوباره تلاش کنید."
+        response = Response(
+            content=f'{{"detail":"{detail_msg}"}}'.encode(),
+            status_code=403,
+            media_type="application/json",
+        )
+        for k, v in SECURITY_HEADERS.items():
+            response.headers[k] = v
+        return response
+
+    return await call_next(request)
+
+
 def register_middleware(app: FastAPI) -> None:
     """Register all middleware on the app, in the right order.
 
     Starlette executes middleware in reverse add order, so add them
-    innermost-first: site content, rate limiter, security headers, CORS,
-    then logging. The execution order becomes logging -> CORS ->
-    security headers -> rate limiter -> site content -> route.
+    innermost-first: CSRF, site content, rate limiter, security
+    headers, CORS, then logging. The execution order becomes
+    logging -> CORS -> security headers -> rate limiter ->
+    site content -> CSRF -> route.
     """
+    app.middleware("http")(csrf_middleware)
     app.middleware("http")(site_content_middleware)
     app.middleware("http")(rate_limit_middleware)
     app.middleware("http")(security_headers_middleware)
@@ -326,6 +422,7 @@ __all__ = [
     "CONTENT_SECURITY_POLICY",
     "RateLimiter",
     "SECURITY_HEADERS",
+    "csrf_middleware",
     "default_rate_limiter",
     "get_cors_origins",
     "logging_middleware",
