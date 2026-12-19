@@ -21,6 +21,15 @@ No server, no live Redis, no live Directus, no database: the in-memory
 cache and httpx.MockTransport stand in for the real services.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import os
 import sys
@@ -28,6 +37,7 @@ import time
 from collections.abc import AsyncIterator
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 
 import httpx
@@ -36,6 +46,7 @@ from fastapi.testclient import TestClient
 from core.cache import (
     MemoryCache,
     RedisCache,
+    _resolve_redis_url,
     get_cache,
     make_key,
     reset_cache_for_tests,
@@ -149,6 +160,31 @@ def main() -> None:
     asyncio.run(_fallback())
     reset_cache_for_tests()
     os.environ.pop("REDIS_URL", None)
+
+    # 4b. Without REDIS_URL, the host/port come from settings (production
+    # sets REDIS_HOST=cache, not REDIS_URL).
+    from env_settings import get_settings
+
+    old_host = os.environ.get("REDIS_HOST")
+    old_port = os.environ.get("REDIS_PORT")
+    os.environ["REDIS_HOST"] = "cache"
+    os.environ["REDIS_PORT"] = "6379"
+    get_settings.cache_clear()
+    try:
+        assert _resolve_redis_url() == "redis://cache:6379/0", _resolve_redis_url()
+        os.environ["REDIS_URL"] = "redis://explicit:6380/1"
+        assert _resolve_redis_url() == "redis://explicit:6380/1"
+        os.environ.pop("REDIS_URL", None)
+    finally:
+        if old_host is None:
+            os.environ.pop("REDIS_HOST", None)
+        else:
+            os.environ["REDIS_HOST"] = old_host
+        if old_port is None:
+            os.environ.pop("REDIS_PORT", None)
+        else:
+            os.environ["REDIS_PORT"] = old_port
+        get_settings.cache_clear()
 
     # 5. Landing content is cached 60s: the second call never hits Directus.
     calls = {"count": 0}

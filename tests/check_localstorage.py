@@ -25,6 +25,15 @@ The behaviour itself (click -> draft grows) is for a real browser.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import re
 import subprocess
 import sys
@@ -39,6 +48,7 @@ from main import app
 
 JS_PATH = APP_DIR / "static" / "js" / "shop.js"
 BASE_PATH = APP_DIR / "templates" / "base.html"
+THEME_JS_PATH = APP_DIR / "static" / "js" / "theme-init.js"
 
 # Keys that may ever be written to browser storage. Nothing else.
 ALLOWED_KEYS = ["bandeh-cart-draft", "bandeh-theme"]
@@ -120,7 +130,9 @@ def main() -> None:
     dark_block = style_text.split('[data-theme="light"]')[0]
     for bad in ("#ffffff", "#fff", "white"):
         assert bad not in dark_block, f"warm theme contains {bad!r}"
-    assert "bandeh-theme" in base, "theme bootstrap script missing"
+    assert 'src="/static/js/theme-init.js"' in base, "theme bootstrap script missing"
+    theme_js = THEME_JS_PATH.read_text(encoding="utf-8")
+    assert "bandeh-theme" in theme_js, "theme bootstrap script missing"
     print("   [OK] warm theme is dark-only (no white anywhere)")
 
     print("All localStorage checks passed.")

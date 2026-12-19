@@ -34,6 +34,15 @@ domain as Referer, so it loads behind a VPN or a tracker blocker).
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 from pathlib import Path
@@ -526,15 +535,14 @@ async def main_async() -> None:
     assert 'id="claude"' in r.text and "Customize" in r.text
     assert 'id="gemini"' in r.text
     assert "بازگشت به بالا" in r.text
-    # Directus down: the guide still renders from the fallback sections.
+    # Directus down: MCP fails closed, so the guide (like the /mcp
+    # endpoint and landing box) is hidden with 404 instead of rendering
+    # a stale or partial page.
     # (Rebuild the dead client first: app.state.http_client is global,
     # and the mock client above overwrote the failing transport.)
     dead = _make_dead_client()
     r = dead.get("/mcp-guide")
-    assert r.status_code == 200, r.status_code
-    assert "Claude — ساده‌ترین راه" in r.text
-    assert "Gemini — در اپ وب گوگل" in r.text
-    assert "chatgpt.com" in r.text
+    assert r.status_code == 404, r.status_code
     print("13. MCP + Instagram boxes above hero; /mcp-guide with checklist, TOC, back-to-top")
 
     print("ALL SITE-CONTENT CHECKS PASSED")

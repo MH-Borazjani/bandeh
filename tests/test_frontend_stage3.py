@@ -27,6 +27,15 @@ Covers:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 import unittest
@@ -113,7 +122,7 @@ class FakeDirectusClient:
         # static template, which is what the trust-page tests check.
         return None
 
-    async def get_site_content(self) -> dict:
+    async def get_site_content(self) -> object:
         # The middleware builds its own client; this is only here so the
         # fake matches the real client's surface for the routes.
         from integrations.directus_client import FALLBACK_SITE_CONTENT

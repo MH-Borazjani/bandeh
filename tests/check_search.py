@@ -32,6 +32,15 @@ advanced-search link).
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 from pathlib import Path
@@ -231,7 +240,7 @@ async def main_async() -> None:
         # 5. Limit respected, and capped at MAX_LIMIT -----------------------------
         resp = client.get("/search", params={"q": "ی", "limit": 2})
         assert len(resp.json()) == 2, resp.json()
-        found = await search_products(_ManyProductsFake(), "کالا", limit=500)
+        found = await search_products(_ManyProductsFake(), "کالا", limit=500)  # ty: ignore[invalid-argument-type]
         assert len(found) == MAX_LIMIT, f"limit must cap at {MAX_LIMIT}, got {len(found)}"
         print(f"   [OK] limit respected, capped at {MAX_LIMIT}")
 

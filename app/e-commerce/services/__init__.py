@@ -25,9 +25,11 @@ from .auth_service import (
     mask_phone,
     normalize_phone,
     request_otp,
+    request_otp_async,
     reset_auth_state,
     to_ascii_digits,
     verify_otp,
+    verify_otp_async,
 )
 from .session_service import (
     create_database_session,
@@ -61,10 +63,12 @@ __all__ = [
     "normalize_phone",
     "record_user_login",
     "request_otp",
+    "request_otp_async",
     "reset_auth_state",
     "revoke_all_user_sessions",
     "revoke_session",
     "to_ascii_digits",
     "verify_otp",
+    "verify_otp_async",
 ]
 

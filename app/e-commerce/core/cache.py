@@ -35,7 +35,7 @@ import logging
 import os
 import time
 from collections.abc import AsyncIterator, Awaitable
-from typing import Annotated, Protocol
+from typing import Annotated, Protocol, cast
 
 from fastapi import Depends
 
@@ -101,19 +101,86 @@ class MemoryCache:
         return len(doomed)
 
 
-class RedisClientProtocol(Protocol):
-    """Minimal async Redis client interface used by RedisCache."""
+class CacheClientProtocol(Protocol):
+    """The subset of async Redis commands RedisCache needs."""
 
     def get(self, key: str, /) -> Awaitable[str | bytes | None]:
         """Return a cached value or None."""
         ...
 
-    def set(self, key: str, value: str, /, ex: int | None = None) -> Awaitable[object]:
-        """Store a cached string value with an optional TTL in seconds."""
+    def set(
+        self,
+        key: str,
+        value: str,
+        /,
+        ex: int | None = None,
+    ) -> Awaitable[object]:
+        """Store a value with an optional TTL in seconds."""
         ...
 
-    def delete(self, key: str | bytes, /) -> Awaitable[object]:
-        """Delete a cached key."""
+    def delete(self, *keys: str | bytes) -> Awaitable[object]:
+        """Delete one or more keys."""
+        ...
+
+    def scan_iter(self, *, match: str) -> AsyncIterator[str | bytes]:
+        """Iterate keys matching ``match``."""
+        ...
+
+
+class RedisClientProtocol(CacheClientProtocol, Protocol):
+    """Minimal async Redis client interface used by shared state + cache."""
+
+    def set(
+        self,
+        key: str,
+        value: str,
+        /,
+        ex: int | None = None,
+        nx: bool = False,
+    ) -> Awaitable[bool | None]:
+        """Store a value with an optional TTL and/or NX semantics."""
+        ...
+
+    def delete(self, *keys: str | bytes) -> Awaitable[int]:
+        """Delete one or more keys; return how many were removed."""
+        ...
+
+    def ttl(self, key: str, /) -> Awaitable[int]:
+        """Remaining TTL in seconds (-1 when the key has none)."""
+        ...
+
+    def zremrangebyscore(
+        self, key: str, min_value: float | str, max_value: float | str, /
+    ) -> Awaitable[int]:
+        """Remove sorted-set members within a score range."""
+        ...
+
+    def zcard(self, key: str, /) -> Awaitable[int]:
+        """Number of members in a sorted set."""
+        ...
+
+    def zadd(self, key: str, mapping: dict[str, float], /) -> Awaitable[int]:
+        """Add members to a sorted set with their scores."""
+        ...
+
+    def zrem(self, key: str, *members: str) -> Awaitable[int]:
+        """Remove specific members from a sorted set."""
+        ...
+
+    def expire(self, key: str, seconds: int, /) -> Awaitable[bool]:
+        """Set a key's expiry in seconds."""
+        ...
+
+    def zrange(
+        self,
+        key: str,
+        start: int,
+        end: int,
+        /,
+        *,
+        withscores: bool = False,
+    ) -> Awaitable[list[tuple[str | bytes, float]] | list[str | bytes]]:
+        """Return a range of sorted-set members, optionally with scores."""
         ...
 
     def scan_iter(self, *, match: str) -> AsyncIterator[str | bytes]:
@@ -124,7 +191,7 @@ class RedisClientProtocol(Protocol):
 class RedisCache:
     """Redis-backed cache (``redis.asyncio``). Production backend."""
 
-    def __init__(self, client: RedisClientProtocol) -> None:
+    def __init__(self, client: CacheClientProtocol) -> None:
         # Structural Protocol avoids importing redis at module load time so
         # MemoryCache and tests work even when the redis package is absent.
         self._client = client
@@ -154,13 +221,44 @@ _cache: Cache | None = None
 _cache_lock: asyncio.Lock | None = None
 
 
+def _resolve_redis_url() -> str:
+    """Resolve the Redis URL: explicit ``REDIS_URL`` wins, else settings.
+
+    Deployment sets ``REDIS_HOST``/``REDIS_PORT`` (compose.prod.yaml has
+    the container named ``cache``), so reading only ``REDIS_URL`` used to
+    try ``localhost:6379`` inside the web container and silently fall
+    back to the per-process memory cache every time.
+    """
+    explicit = os.environ.get("REDIS_URL")
+    if explicit:
+        return explicit
+    try:
+        from env_settings import get_settings
+
+        settings = get_settings()
+        return f"redis://{settings.redis_host}:{settings.redis_port}/0"
+    except Exception:  # noqa: BLE001 - missing settings = local default
+        return "redis://localhost:6379"
+
+
+def _is_production() -> bool:
+    """True when the app runs with ENVIRONMENT=production."""
+    try:
+        from env_settings import get_settings
+
+        return get_settings().environment == "production"
+    except Exception:  # noqa: BLE001
+        return os.environ.get("ENVIRONMENT", "").lower() == "production"
+
+
 async def _build_cache() -> Cache:
     """Try Redis once; fall back to memory when it is unreachable.
 
     A failed Redis must never take the shop down — the fallback only costs
-    speed, never correctness.
+    speed, never correctness. In production the fallback is logged as an
+    error (and names the URL) so a misconfigured host is never silent.
     """
-    url = os.environ.get("REDIS_URL", "redis://localhost:6379")
+    url = _resolve_redis_url()
     client = None
     try:
         import redis.asyncio
@@ -180,7 +278,12 @@ async def _build_cache() -> Cache:
                 await client.aclose()
             except Exception:  # noqa: BLE001
                 pass
-        logger.warning("Redis unavailable (%s), using in-memory cache", exc)
+        log = logger.error if _is_production() else logger.warning
+        log(
+            "Redis unavailable at %s (%s), using per-process in-memory cache",
+            url,
+            exc,
+        )
         return MemoryCache()
 
 
@@ -197,6 +300,21 @@ async def get_cache() -> Cache:
     return _cache
 
 
+async def get_redis_client() -> RedisClientProtocol | None:
+    """Raw Redis client when Redis is the active backend, else None.
+
+    Shared state (OTP codes, rate-limit windows) uses this so several
+    workers see the same data. When Redis is unavailable the cache is
+    MemoryCache and callers fall back to their in-process store.
+    """
+    cache = await get_cache()
+    if isinstance(cache, RedisCache):
+        # A RedisCache is only built around a real redis.asyncio client,
+        # which implements the full shared-state command set.
+        return cast(RedisClientProtocol, cache._client)  # noqa: SLF001
+    return None
+
+
 def reset_cache_for_tests() -> None:
     """Drop the cached backend (tests only) so the next get_cache rebuilds."""
     global _cache, _cache_lock
@@ -210,11 +328,13 @@ CacheDep = Annotated[Cache, Depends(get_cache)]
 
 __all__ = [
     "Cache",
+    "CacheClientProtocol",
     "CacheDep",
     "MemoryCache",
     "RedisCache",
     "RedisClientProtocol",
     "get_cache",
+    "get_redis_client",
     "make_key",
     "reset_cache_for_tests",
 ]

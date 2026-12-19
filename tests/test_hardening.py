@@ -21,6 +21,15 @@ Run from the repository root:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import os
 import sys
@@ -386,7 +395,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
                         {"product_id": blender_id, "quantity": 2},
                         {"product_id": blender_id, "quantity": 2},
                     ],
-                    self.directus,
+                    self.directus,  # ty: ignore[invalid-argument-type]
                 )
 
             # 1 + 2 = 3 <= stock (3): valid and merged into one line!
@@ -397,7 +406,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     {"product_id": blender_id, "quantity": 1},
                     {"product_id": blender_id, "quantity": 2},
                 ],
-                self.directus,
+                self.directus,  # ty: ignore[invalid-argument-type]
             )
             self.assertEqual(len(order.items), 1)
             self.assertEqual(order.items[0].quantity, 3)
@@ -417,8 +426,8 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
         self.directus.add_product(
             toaster_id, "Toaster", 100_000, description="pathmodel_x"
         )
-        self.assertEqual(await search_products(self.directus, "   \t  "), [])
-        matched = await search_products(self.directus, "\\")
+        self.assertEqual(await search_products(self.directus, "   \t  "), [])  # ty: ignore[invalid-argument-type]
+        matched = await search_products(self.directus, "\\")  # ty: ignore[invalid-argument-type]
         self.assertEqual(len(matched), 1)
         self.assertEqual(matched[0]["name"], "Coffee Grinder")
 
@@ -584,7 +593,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     s,
                     user,
                     [{"product_id": microwave_id, "quantity": 1}],
-                    self.directus,
+                    self.directus,  # ty: ignore[invalid-argument-type]
                 )
                 attempt2 = PaymentAttempt(
                     order_id=order2.id,
@@ -640,7 +649,7 @@ class HardeningIntegrationTests(unittest.IsolatedAsyncioTestCase):
                     OrderItemCreate(product_id=tea_id, quantity=1),
                     OrderItemCreate(product_id=tea_id, quantity=2),
                 ],
-                self.directus,
+                self.directus,  # ty: ignore[invalid-argument-type]
             )
             self.assertEqual(len(order.items), 1)
             self.assertEqual(order.items[0].quantity, 3)

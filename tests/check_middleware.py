@@ -19,8 +19,20 @@
 No server, no database: TestClient drives the real app in-process.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import logging
+import os
+import re
 import sys
+import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
@@ -89,6 +101,112 @@ def main() -> None:
     r = client.get("/health", headers={"Origin": "https://evil.example.com"})
     assert r.status_code == 200, r.status_code
     assert "access-control-allow-origin" not in r.headers, r.headers
+
+    # 7. CSP: scripts only from 'self' (local htmx, no inline scripts).
+    page = client.get("/")
+    assert page.status_code == 200, page.status_code
+    csp = page.headers["Content-Security-Policy"]
+    directives = {
+        part.strip().split(" ", 1)[0]: (
+            part.strip().split(" ", 1)[1] if " " in part.strip() else ""
+        )
+        for part in csp.split(";")
+        if part.strip()
+    }
+    assert directives["script-src"] == "'self'", directives["script-src"]
+    assert "unpkg" not in csp and "jsdelivr" not in csp, csp
+    assert "/static/js/htmx.min.js" in page.text, "local htmx not referenced"
+    assert "unpkg" not in page.text, "CDN script still in landing page"
+    assert "onclick=" not in page.text, "inline handler still in landing page"
+    assert not re.search(r"<script(?![^>]*\bsrc=)[^>]*>", page.text), (
+        "inline script still in landing page"
+    )
+    for asset in (
+        "/static/js/htmx.min.js",
+        "/static/js/theme-init.js",
+        "/static/js/pwa.js",
+    ):
+        asset_resp = client.get(asset)
+        assert asset_resp.status_code == 200, (asset, asset_resp.status_code)
+    print("   [OK] CSP is script-src 'self'; htmx and inline scripts are local")
+
+    # 8. Rate limiter: X-Forwarded-For is trusted only from proxies and
+    #    the in-memory table stays bounded.
+    from core.middleware import RateLimiter
+
+    class _FakeRequest:
+        def __init__(self, path, ip, headers=None):
+            self.url = type("URL", (), {"path": path})()
+            self.client = type("Client", (), {"host": ip})()
+            self.headers = headers or {}
+
+    limiter = RateLimiter()
+    # Direct client sending a fake header: ignored.
+    assert (
+        limiter.get_client_ip(
+            _FakeRequest(
+                "/auth/otp/request", "203.0.113.50", {"x-forwarded-for": "1.2.3.4"}
+            )  # ty: ignore[invalid-argument-type]
+        )
+        == "203.0.113.50"
+    )
+    # Trusted local proxy: first valid forwarded IP is used.
+    assert (
+        limiter.get_client_ip(
+            _FakeRequest(
+                "/auth/otp/request",
+                "127.0.0.1",
+                {"x-forwarded-for": "1.2.3.4, 10.0.0.1"},
+            )  # ty: ignore[invalid-argument-type]
+        )
+        == "1.2.3.4"
+    )
+    assert (
+        limiter.get_client_ip(
+            _FakeRequest(
+                "/auth/otp/request", "127.0.0.1", {"x-forwarded-for": "not-an-ip"}
+            )  # ty: ignore[invalid-argument-type]
+        )
+        == "127.0.0.1"
+    )
+    old_trusted = os.environ.get("BANDEH_TRUSTED_PROXIES")
+    os.environ["BANDEH_TRUSTED_PROXIES"] = "none"
+    try:
+        assert (
+            limiter.get_client_ip(
+                _FakeRequest(
+                    "/auth/otp/request",
+                    "127.0.0.1",
+                    {"x-forwarded-for": "1.2.3.4"},
+                )  # ty: ignore[invalid-argument-type]
+            )
+            == "127.0.0.1"
+        )
+    finally:
+        if old_trusted is None:
+            os.environ.pop("BANDEH_TRUSTED_PROXIES", None)
+        else:
+            os.environ["BANDEH_TRUSTED_PROXIES"] = old_trusted
+
+    bounded = RateLimiter(
+        default_limit=5, default_window=60.0, route_limits={}, max_tracked_keys=3
+    )
+    now = time.monotonic()
+    for i in range(3):
+        bounded._requests[f"198.51.100.{i}:general"] = [now - 3600]
+    assert bounded.check(_FakeRequest("/products", "198.51.100.99"))[0] is True  # ty: ignore[invalid-argument-type]
+    assert len(bounded._requests) == 1, bounded._requests
+
+    bounded_live = RateLimiter(
+        default_limit=5, default_window=60.0, route_limits={}, max_tracked_keys=2
+    )
+    now = time.monotonic()
+    bounded_live._requests["198.51.100.1:general"] = [now - 5]
+    bounded_live._requests["198.51.100.2:general"] = [now - 2]
+    assert bounded_live.check(_FakeRequest("/products", "198.51.100.3"))[0] is True  # ty: ignore[invalid-argument-type]
+    assert len(bounded_live._requests) <= 2, bounded_live._requests
+    assert "198.51.100.1:general" not in bounded_live._requests
+    print("   [OK] rate limiter ignores spoofed XFF and bounds memory")
 
     print("All middleware checks passed.")
 

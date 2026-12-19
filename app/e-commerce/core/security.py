@@ -84,6 +84,11 @@ def _load_security_config() -> tuple[str, bool]:
 _SECRET_KEY, COOKIE_SECURE = _load_security_config()
 
 
+def get_secret_key() -> str:
+    """Return the validated signing secret for HMAC use by other services."""
+    return _SECRET_KEY
+
+
 def _get_serializer() -> URLSafeTimedSerializer:
     """Return serializer for cryptographically signing and verifying session cookies."""
     return URLSafeTimedSerializer(_SECRET_KEY, salt="bandeh-session")
@@ -353,6 +358,7 @@ __all__ = [
     "delete_refresh_cookie",
     "delete_session",
     "get_current_db_user",
+    "get_secret_key",
     "get_current_user",
     "read_refresh_token",
     "read_session",

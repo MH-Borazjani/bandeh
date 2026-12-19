@@ -45,6 +45,7 @@ import json
 import logging
 import os
 import uuid
+from collections.abc import Sequence
 from typing import Annotated, TypedDict, cast
 
 import httpx
@@ -278,7 +279,11 @@ FALLBACK_SITE_CONTENT: SiteContent = {
         "enamad_seal_code": "S6nwLjmqnP9H84VIqFaj0olAcSxyVyo3",
         "logo": None,
         "sells_used": False,
-        "mcp_enabled": True,
+        # Fail closed: when Directus cannot answer we cannot know whether
+        # the admin switched MCP off, so the fallback hides it everywhere
+        # (/mcp, /mcp-guide, landing box, sitemap). A real site_settings
+        # row without the field still defaults to on (see below).
+        "mcp_enabled": False,
         "mcp_title": "هوش مصنوعی‌ات را به فروشگاهمون وصل کن؛ خرید با یک سوال",
         "mcp_text": (
             "دیگر لازم نیست دنبال کالا بگردی. به"
@@ -1227,7 +1232,7 @@ class DirectusClient:
         return _product_row(row, category_map=category_map)
 
     async def get_products_by_ids(
-        self, product_ids: list[uuid.UUID | str]
+        self, product_ids: Sequence[uuid.UUID | str]
     ) -> list[dict]:
         """Several products by id, in one request (cart + order views).
 

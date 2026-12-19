@@ -37,6 +37,7 @@ commit themselves).
 from __future__ import annotations
 
 import uuid
+from collections.abc import Sequence
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -135,7 +136,7 @@ async def attach_stock_one(db: AsyncSession, row: dict | None) -> dict | None:
 
 
 async def lock_stock_rows(
-    db: AsyncSession, product_ids: list[uuid.UUID | str]
+    db: AsyncSession, product_ids: Sequence[uuid.UUID | str]
 ) -> dict[str, ProductStock]:
     """Load stock rows with a row lock (FOR UPDATE), keyed by product id.
 
@@ -151,6 +152,9 @@ async def lock_stock_rows(
     result = await db.execute(
         select(ProductStock)
         .where(ProductStock.directus_product_id.in_(keys))
+        # Deterministic lock order across transactions (prevents two
+        # multi-item orders locking the same products in opposite order).
+        .order_by(ProductStock.directus_product_id)
         .with_for_update()
     )
     return {r.directus_product_id: r for r in result.scalars().all()}

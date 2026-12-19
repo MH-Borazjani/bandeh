@@ -24,6 +24,15 @@
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import datetime
 import sys
@@ -267,7 +276,7 @@ class FinalCompletionTests(unittest.TestCase):
                     s,
                     user=self.customer_user,
                     items=[{"product_id": oven_id, "quantity": 1}],
-                    directus=self.directus,
+                    directus=self.directus,  # ty: ignore[invalid-argument-type]
                     recipient_name="سارا احمدی",
                     recipient_phone="09128888888",
                     delivery_address="تهران، خیابان ولیعصر، پلاک ۱۰",
@@ -362,7 +371,7 @@ class FinalCompletionTests(unittest.TestCase):
                     s,
                     user=self.customer_user,
                     items=[{"product_id": fridge_id, "quantity": 1}],
-                    directus=self.directus,
+                    directus=self.directus,  # ty: ignore[invalid-argument-type]
                 )
                 # status is created / unpaid
                 return order

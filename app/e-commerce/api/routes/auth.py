@@ -29,6 +29,7 @@ All auth URLs are prefixed with /auth:
 
 from __future__ import annotations
 
+import logging
 import os
 import secrets
 import uuid
@@ -65,8 +66,8 @@ from services.auth_service import (
     OtpError,
     mask_phone,
     normalize_phone,
-    request_otp,
-    verify_otp,
+    request_otp_async,
+    verify_otp_async,
 )
 from services.oauth_service import (
     get_user_by_google_sub,
@@ -132,6 +133,8 @@ async def _issue_login(
         pass
     return session_token, refresh_token
 
+
+logger = logging.getLogger("bandeh.auth")
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -256,17 +259,35 @@ async def google_callback(
 
 
 @router.post("/otp/request", response_class=HTMLResponse)
-def otp_request(
-    request: Request, phone: Annotated[str, Form()]
+async def otp_request(
+    request: Request,
+    phone: Annotated[str, Form()],
+    db: DbSessionDep,
 ) -> HTMLResponse:
-    """HTMX endpoint: receives phone number and dispatches verification code."""
+    """HTMX endpoint: receives phone number and dispatches verification code.
+
+    Async on purpose: the SMS row is written with the request's async
+    DB session (see services.auth_service.request_otp_async), avoiding
+    the old sync route + asyncio.run() path that created a foreign
+    event loop around the shared DB connection pool.
+    """
     try:
-        normalised = request_otp(phone)
+        normalised = await request_otp_async(db, phone)
     except (ValueError, OtpError) as exc:
         return templates.TemplateResponse(
             request=request,
             name="auth/_phone_form.html",
             context={"error": str(exc), "phone": phone},
+        )
+    except Exception:
+        logger.exception("OTP SMS request failed")
+        return templates.TemplateResponse(
+            request=request,
+            name="auth/_phone_form.html",
+            context={
+                "error": "ارسال کد با خطا مواجه شد؛ لطفاً دوباره تلاش کن",
+                "phone": phone,
+            },
         )
     return templates.TemplateResponse(
         request=request,
@@ -288,7 +309,7 @@ async def otp_verify(
     sets signed session cookie, and returns HX-Redirect header.
     On failure: re-renders the OTP form with error message.
     """
-    if verify_otp(phone, code):
+    if await verify_otp_async(phone, code):
         norm_phone = normalize_phone(phone)
         response = Response(status_code=200)
 

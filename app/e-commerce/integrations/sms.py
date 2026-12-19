@@ -246,7 +246,9 @@ class MeliPayamakClient:
         StrRetStatus text. A short bare number is an error code from
         the service-line guide (0, 2, 6, 7, 10, 11, 12, 16, 17, 53).
         """
-        if isinstance(payload, (str, int)) and not isinstance(payload, bool):
+        if isinstance(payload, bool):
+            raise MeliPayamakError(None, "invalid provider response")
+        if isinstance(payload, (str, int)):
             text = str(payload).strip()
             if text.lstrip("-").isdigit() and len(text) <= 3:
                 code = int(text)

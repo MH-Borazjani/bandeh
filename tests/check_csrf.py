@@ -24,6 +24,15 @@ webhook requests not blocked, unsigned planted cookie rejected.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 from pathlib import Path
@@ -49,9 +58,9 @@ from services.session_service import create_database_session
 
 
 def cookie_value(response: object, name: str) -> str:
-    headers = response.headers  # type: ignore[attr-defined]
+    headers = response.headers  # ty: ignore[missing-attribute]
     getlist = getattr(headers, "getlist", None) or getattr(headers, "get_list", None)
-    for header in getlist("set-cookie"):
+    for header in getlist("set-cookie"):  # ty: ignore[call-non-callable]
         if header.startswith(name + "="):
             return header.split(";", 1)[0].split("=", 1)[1]
     raise AssertionError(f"cookie {name} was not set")

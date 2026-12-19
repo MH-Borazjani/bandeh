@@ -20,18 +20,28 @@ No server, no database: it calls the helpers directly with plain
 Response objects and inspects the Set-Cookie headers they produce.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import sys
 import uuid
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 
-from cookies import (
+from fastapi import Response
+
+from core.cookies import (
     CART_COOKIE_NAME,
     delete_cart_cookie,
     ensure_cart_id,
 )
-from fastapi import Response
 
 
 def main() -> None:

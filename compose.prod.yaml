@@ -53,6 +53,9 @@ services:
       - ENVIRONMENT=production
       - DEBUG=false
       - PYTHONPATH=/app:/app/app/e-commerce
+      # Background timers run in the dedicated scheduler service below,
+      # never inside each web worker.
+      - BANDEH_INPROCESS_SCHEDULER=0
     env_file:
       - .env
     # Executes the production server with Uvicorn worker process
@@ -66,6 +69,29 @@ services:
         "--port",
         "80",
       ]
+    depends_on:
+      database:
+        condition: service_healthy
+      cache:
+        condition: service_healthy
+
+  # ---------------------------------------------------------------------------
+  # Background Scheduler: one process for all periodic timers
+  # ---------------------------------------------------------------------------
+  # Reservation cleanup, failed-payment reminders and search index sync
+  # must run once per deployment, not once per web worker. This service
+  # uses the same image and .env as web; scaling web workers is safe.
+  scheduler:
+    container_name: fastapi-e-commerce-scheduler
+    image: ghcr.io/mh-borazjani/bandeh:latest
+    restart: unless-stopped
+    environment:
+      - ENVIRONMENT=production
+      - DEBUG=false
+      - PYTHONPATH=/app:/app/app/e-commerce
+    env_file:
+      - .env
+    command: ["python", "scripts/run_scheduler.py"]
     depends_on:
       database:
         condition: service_healthy

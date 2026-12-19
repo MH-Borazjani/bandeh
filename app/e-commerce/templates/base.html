@@ -26,7 +26,7 @@
   <!-- Compiled Tailwind CSS (built at build time) -->
   <link rel="stylesheet" href="/static/css/tailwind.css">
   <!-- HTMX for reactive forms -->
-  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+  <script src="/static/js/htmx.min.js"></script>
   <style>
     /* Bandeh Design System: CSS Variables for Dark (default) and Light themes */
     :root, [data-theme="dark"], [data-theme="warm"] {
@@ -199,22 +199,7 @@
     [data-theme="warm"] .border-neutral-700 { border-color: var(--border-color); }
     [data-theme="warm"] .border-neutral-800 { border-color: var(--border-color); }
   </style>
-  <script>
-    /* Apply saved theme before first paint (no flash). Dark is default. */
-    try {
-      var __bandehTheme = window.localStorage.getItem("bandeh-theme");
-      if (__bandehTheme === "light") {
-        document.documentElement.setAttribute("data-theme", "light");
-        document.documentElement.classList.remove("dark");
-      } else if (__bandehTheme === "warm") {
-        document.documentElement.setAttribute("data-theme", "warm");
-        document.documentElement.classList.add("dark");
-      } else {
-        document.documentElement.setAttribute("data-theme", "dark");
-        document.documentElement.classList.add("dark");
-      }
-    } catch (e) { /* storage unavailable: stay dark */ }
-  </script>
+  <script src="/static/js/theme-init.js"></script>
 </head>
 <body class="min-h-screen theme-bg-page theme-text-main flex flex-col font-sans antialiased pb-20 sm:pb-24 lg:pb-0">
   {% set current_path = request.url.path if request is defined and request.url is defined else '' %}
@@ -355,7 +340,9 @@
                   {% if site.categories | length > 3 %}
                   <button type="button"
                           id="toggle-more-pre-search-categories"
-                          onclick="var extras = document.querySelectorAll('.pre-search-category-extra'); var willShow = extras[0] && extras[0].classList.contains('hidden'); extras.forEach(function(el){ el.classList.toggle('hidden', !willShow); }); this.querySelector('span').textContent = willShow ? 'کمتر' : 'بیشتر';"
+                          data-toggle-more="pre-search-category-extra"
+                          data-label-more="بیشتر"
+                          data-label-less="کمتر"
                           class="rounded-full px-2.5 py-1 font-semibold theme-btn-secondary"><span>بیشتر</span></button>
                   {% endif %}
                 </div>
@@ -497,15 +484,6 @@
   {% endblock %}
 
   <script src="/static/js/shop.js" defer></script>
-  <script>
-    // Register the service worker (PWA offline shell). On plain HTTP
-    // the browser refuses and this stays a no-op; it runs on HTTPS
-    // and on localhost.
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js").catch(function () {});
-      });
-    }
-  </script>
+  <script src="/static/js/pwa.js" defer></script>
 </body>
 </html>

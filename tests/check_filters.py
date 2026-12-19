@@ -41,6 +41,15 @@ category-page filter panel and the same panel on /search:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 from pathlib import Path
@@ -195,8 +204,10 @@ class _FakeDirectusClient:
     async def get_category_filter_attributes(self) -> dict:
         out: dict = {}
         for c in self.CATEGORIES:
-            out[c["id"]] = list(c["filter_attributes"])
-            out[str(c["id"])] = list(c["filter_attributes"])
+            attrs = c["filter_attributes"]
+            assert isinstance(attrs, list)
+            out[c["id"]] = list(attrs)
+            out[str(c["id"])] = list(attrs)
         return out
 
     async def list_products(self, limit: int = 20) -> list[dict]:

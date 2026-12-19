@@ -39,7 +39,6 @@ Check both the log and ``sms_log`` after a Flow run.
 from __future__ import annotations
 
 import hmac
-import logging
 import uuid
 from typing import Annotated
 
@@ -58,12 +57,12 @@ from schema.admin import (
     AdminOrderUpdate,
     SearchReindexRead,
 )
-from services.order_service import OrderError, load_order, update_order_fulfillment
+from services.fulfillment_service import update_fulfillment_and_notify
+from services.order_service import OrderError, load_order
 from services.search_index_service import sync_products_index
 
 router = APIRouter(prefix="/internal", tags=["internal"])
 
-logger = logging.getLogger("bandeh.internal")
 
 _FLOW_SECRET_HEADER = "X-Directus-Flow-Secret"
 
@@ -110,35 +109,15 @@ async def directus_update_order_status(
     if order_before is None:
         raise HTTPException(status_code=404, detail="order not found")
 
-    status_before = order_before.status
-    tracking_before = order_before.tracking_code
-
     try:
-        updated_order = await update_order_fulfillment(
+        updated_order = await update_fulfillment_and_notify(
             db,
-            order_id=order_id,
+            order_before,
             new_status=payload.status,
             tracking_code=payload.tracking_code,
         )
     except OrderError as exc:
         raise HTTPException(status_code=400, detail=exc.detail) from exc
-
-    if (
-        payload.status == "shipped"
-        and status_before != "shipped"
-        and not tracking_before
-    ):
-        try:
-            from services.sms_service import send_tracking_sms
-
-            await send_tracking_sms(db, updated_order)
-        except Exception as exc:
-            # The order is already shipped; a failed SMS must not undo
-            # it. But never swallow it silently: log it (order id only)
-            # and let the sms_log row stay "failed" for the admin to see.
-            logger.warning(
-                "Tracking SMS failed for order %s: %s", order_id, exc
-            )
 
     return AdminOrderRead(
         id=updated_order.id,

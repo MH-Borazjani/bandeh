@@ -31,6 +31,15 @@ Meilisearch is not configured, and the staff-only reindex endpoint
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import json
 import os
@@ -333,7 +342,7 @@ async def main_async() -> None:
     fake_directus = _FakeDirectusClient()
     stale_doc = _product(STALE_ID, "کالای حذف‌شده", "", 1000, "شستشو")
     fake_meili = _FakeMeilisearch(docs=[stale_doc])
-    result = await sync_products_index(fake_directus, meilisearch=fake_meili)
+    result = await sync_products_index(fake_directus, meilisearch=fake_meili)  # ty: ignore[invalid-argument-type]
     assert result == {"indexed": 3, "deleted": 1}, result
     assert set(fake_meili.docs) == {TV_ID, WASHER_ID, FRIDGE_ID}, fake_meili.docs
     assert fake_meili.ensure_calls == 1, "ensure_index must run once per sync"
@@ -342,7 +351,7 @@ async def main_async() -> None:
 
     # 3. Sync with no Meilisearch configured raises, never silently skips ----
     try:
-        await sync_products_index(fake_directus, meilisearch=None, http=None)
+        await sync_products_index(fake_directus, meilisearch=None, http=None)  # ty: ignore[invalid-argument-type]
     except MeilisearchError:
         print("   [OK] sync without Meilisearch raises MeilisearchError")
     else:
@@ -351,35 +360,35 @@ async def main_async() -> None:
 
     # 4. Search via Meilisearch (condition filter still applies) --------------
     found = await search_products(
-        fake_directus, "سامسونگ", meilisearch=fake_meili
+        fake_directus, "سامسونگ", meilisearch=fake_meili  # ty: ignore[invalid-argument-type]
     )
     assert fake_meili.search_calls == ["سامسونگ"], fake_meili.search_calls
     assert {row["id"] for row in found} == {TV_ID, WASHER_ID, FRIDGE_ID}, found
     found_used = await search_products(
-        fake_directus, "سامسونگ", condition="used", meilisearch=fake_meili
+        fake_directus, "سامسونگ", condition="used", meilisearch=fake_meili  # ty: ignore[invalid-argument-type]
     )
     assert [row["id"] for row in found_used] == [WASHER_ID], found_used
     print("   [OK] search via Meilisearch, condition filter applies")
 
     # 4b. Arabic-keyboard letters are normalised to Persian before the call.
     # The fake records the query it received: it must be the Persian form.
-    found = await search_products(fake_directus, "تلويزيون", meilisearch=fake_meili)
+    found = await search_products(fake_directus, "تلويزيون", meilisearch=fake_meili)  # ty: ignore[invalid-argument-type]
     assert [row["id"] for row in found] == [TV_ID], found
     assert fake_meili.search_calls[-1] == "تلویزیون", fake_meili.search_calls[-1]
     print("   [OK] Arabic-keyboard query normalised to Persian before Meilisearch")
 
     # 5. Fallback: Meilisearch fails -> substring, same results ----------------
     failing = _FailingMeilisearch()
-    found = await search_products(fake_directus, "سامسونگ", meilisearch=failing)
+    found = await search_products(fake_directus, "سامسونگ", meilisearch=failing)  # ty: ignore[invalid-argument-type]
     assert {row["id"] for row in found} == {TV_ID, WASHER_ID, FRIDGE_ID}, found
-    found = await search_products(fake_directus, "یخچال", meilisearch=failing)
+    found = await search_products(fake_directus, "یخچال", meilisearch=failing)  # ty: ignore[invalid-argument-type]
     assert [row["id"] for row in found] == [FRIDGE_ID], found
-    found = await search_products(fake_directus, "تلويزيون", meilisearch=failing)
+    found = await search_products(fake_directus, "تلويزيون", meilisearch=failing)  # ty: ignore[invalid-argument-type]
     assert [row["id"] for row in found] == [TV_ID], found
     print("   [OK] fallback to substring when Meilisearch fails")
 
     # 6. Unconfigured -> substring (no Meilisearch call at all) ----------------
-    found = await search_products(fake_directus, "لباسشویی")
+    found = await search_products(fake_directus, "لباسشویی")  # ty: ignore[invalid-argument-type]
     assert [row["id"] for row in found] == [WASHER_ID], found
     print("   [OK] unconfigured search falls back to substring")
 

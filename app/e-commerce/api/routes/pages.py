@@ -20,28 +20,16 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Request, Response
 from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 
-try:
-    from core.security import CurrentUserDep
-    from core.templates import templates
-    from integrations.directus_client import (
-        FALLBACK_CATEGORIES,
-        FALLBACK_PRODUCTS,
-        DirectusClient,
-        DirectusClientDep,
-    )
-    from integrations.http_client import HttpClientDep
-    from services.auth_service import mask_phone
-except ImportError:
-    from auth import CurrentUserDep, mask_phone
-
-    from core.templates import templates
-    from integrations.directus_client import (
-        FALLBACK_CATEGORIES,
-        FALLBACK_PRODUCTS,
-        DirectusClient,
-        DirectusClientDep,
-    )
-    from integrations.http_client import HttpClientDep
+from core.security import CurrentUserDep
+from core.templates import templates
+from integrations.directus_client import (
+    FALLBACK_CATEGORIES,
+    FALLBACK_PRODUCTS,
+    DirectusClient,
+    DirectusClientDep,
+)
+from integrations.http_client import HttpClientDep
+from services.auth_service import mask_phone
 
 router = APIRouter(tags=["pages"])
 

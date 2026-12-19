@@ -47,6 +47,7 @@ from __future__ import annotations
 import datetime
 import logging
 import re
+from collections.abc import Mapping
 
 from integrations.directus_client import DirectusClient
 from integrations.meilisearch_client import MeilisearchClient, get_meilisearch_client
@@ -254,7 +255,7 @@ _SPEC_KEY_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
 def clean_spec_filters(
-    filters: dict[str, list[object]] | None,
+    filters: Mapping[str, object] | None,
 ) -> dict[str, list[str]]:
     """Keep only usable spec filters: {key: [values]}.
 

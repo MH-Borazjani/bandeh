@@ -19,16 +19,26 @@
 No server, no database: TestClient drives the real app in-process.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 
-from auth import SESSION_COOKIE_NAME, create_session, reset_auth_state
 from fastapi import Response
 from fastapi.testclient import TestClient
 
+from core.security import SESSION_COOKIE_NAME, create_session
 from main import app
+from services.auth_service import reset_auth_state
 
 
 def _logged_in_client() -> TestClient:

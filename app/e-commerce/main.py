@@ -50,6 +50,7 @@ from services.scheduler import (
     FailedPaymentReminderTask,
     ReservationCleanupTask,
     SearchIndexTask,
+    inprocess_scheduler_enabled,
 )
 
 logger = logging.getLogger("bandeh.main")
@@ -65,18 +66,28 @@ class HealthCheckRead(BaseModel):
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     """Create the shared httpx client and start the background timers."""
     app.state.http_client = create_http_client()
-    cleanup_task = ReservationCleanupTask(interval_seconds=60.0)
-    app.state.cleanup_task = cleanup_task
-    cleanup_task.start()
-    reminder_task = FailedPaymentReminderTask(interval_seconds=60.0)
-    app.state.reminder_task = reminder_task
-    reminder_task.start()
-    # Search index sync: every 5 minutes the products index is rebuilt
-    # from Directus. A failed run is harmless (search falls back), and
-    # an unconfigured Meilisearch makes it a logged no-op.
-    search_index_task = SearchIndexTask(interval_seconds=300.0)
-    app.state.search_index_task = search_index_task
-    search_index_task.start()
+    cleanup_task: ReservationCleanupTask | None = None
+    reminder_task: FailedPaymentReminderTask | None = None
+    search_index_task: SearchIndexTask | None = None
+    if inprocess_scheduler_enabled():
+        cleanup_task = ReservationCleanupTask(interval_seconds=60.0)
+        app.state.cleanup_task = cleanup_task
+        cleanup_task.start()
+        reminder_task = FailedPaymentReminderTask(interval_seconds=60.0)
+        app.state.reminder_task = reminder_task
+        reminder_task.start()
+        # Search index sync: every 5 minutes the products index is rebuilt
+        # from Directus. A failed run is harmless (search falls back), and
+        # an unconfigured Meilisearch makes it a logged no-op.
+        search_index_task = SearchIndexTask(interval_seconds=300.0)
+        app.state.search_index_task = search_index_task
+        search_index_task.start()
+    else:
+        # Production: timers run in the dedicated scheduler process so
+        # multiple web workers never duplicate the work.
+        app.state.cleanup_task = None
+        app.state.reminder_task = None
+        app.state.search_index_task = None
     # The MCP endpoint is registered below as a direct route, but a
     # custom lifespan replaces the router lifespan that would normally
     # start the SDK app — so start its session manager explicitly, or
@@ -95,9 +106,12 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
             route.app = fresh_endpoint
     async with fresh_sdk_app.router.lifespan_context(fresh_sdk_app):
         yield
-    await reminder_task.stop()
-    await search_index_task.stop()
-    await cleanup_task.stop()
+    if reminder_task is not None:
+        await reminder_task.stop()
+    if search_index_task is not None:
+        await search_index_task.stop()
+    if cleanup_task is not None:
+        await cleanup_task.stop()
     await app.state.http_client.aclose()
 
 

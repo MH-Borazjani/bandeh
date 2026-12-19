@@ -26,6 +26,7 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
+import os
 from contextlib import suppress
 
 from sqlalchemy import select
@@ -38,6 +39,20 @@ from integrations.sms import MeliPayamakClient
 from services.payment_service import HOLD_MINUTES, release_expired_reservations
 
 logger = logging.getLogger("bandeh.scheduler")
+
+
+def inprocess_scheduler_enabled() -> bool:
+    """Should the web process run background timers itself?
+
+    In production the web workers do not run the timers: a separate
+    single process (``scripts/run_scheduler.py``) does, so scaling the
+    web workers never duplicates cleanup/reminder/index work. Local dev
+    and tests keep the in-process timers unless explicitly disabled.
+    """
+    override = os.environ.get("BANDEH_INPROCESS_SCHEDULER")
+    if override is not None:
+        return override.strip().lower() not in ("0", "false", "no", "off", "")
+    return os.environ.get("ENVIRONMENT", "development").strip().lower() != "production"
 
 # A failed payment gets ONE reminder SMS, no sooner than this after
 # the failure and no later than this (the upper bound stops a first
@@ -139,20 +154,33 @@ class FailedPaymentReminderTask:
             result = await session.execute(
                 select(Order).where(Order.status == OrderStatus.FAILED.value)
             )
+            candidates: list[Order] = []
             for order in result.scalars().all():
                 updated_at = order.updated_at
                 if updated_at.tzinfo is None:
                     # SQLite stores no timezone; values were written as UTC.
                     updated_at = updated_at.replace(tzinfo=datetime.UTC)
-                if not earliest <= updated_at <= latest:
-                    continue
-                already = await session.scalar(
-                    select(SmsLog.id).where(
-                        SmsLog.message_type == SmsMessageType.PAYMENT_REMINDER,
-                        SmsLog.reference == str(order.id),
-                    )
+                if earliest <= updated_at <= latest:
+                    candidates.append(order)
+            # One query for every candidate's existing reminder instead
+            # of one query per failed order (the old loop was N+1).
+            already_ids: set[str | None] = set()
+            if candidates:
+                already_ids = set(
+                    (
+                        await session.scalars(
+                            select(SmsLog.reference).where(
+                                SmsLog.message_type
+                                == SmsMessageType.PAYMENT_REMINDER,
+                                SmsLog.reference.in_(
+                                    [str(order.id) for order in candidates]
+                                ),
+                            )
+                        )
+                    ).all()
                 )
-                if already is not None:
+            for order in candidates:
+                if str(order.id) in already_ids:
                     continue
                 phone = order.recipient_phone or (
                     order.user.phone if order.user else None
@@ -264,4 +292,9 @@ class SearchIndexTask:
             self._task = None
 
 
-__all__ = ["FailedPaymentReminderTask", "ReservationCleanupTask", "SearchIndexTask"]
+__all__ = [
+    "FailedPaymentReminderTask",
+    "ReservationCleanupTask",
+    "SearchIndexTask",
+    "inprocess_scheduler_enabled",
+]

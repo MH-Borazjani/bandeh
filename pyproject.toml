@@ -8,7 +8,7 @@ dependencies = [
     "fastapi[standard]>=0.141.1",
     # itsdangerous is no longer inside fastapi[standard] (it was dropped
     # from the extra in recent versions): the signed session cookie in
-    # app/e-commerce/auth.py needs it directly.
+    # core/security.py needs it directly.
     "itsdangerous>=2.2.0",
     "pydantic-settings>=2.15.0",
     "zernio-sdk>=1.4.475",
@@ -58,4 +58,6 @@ known-first-party = [
 [tool.ruff.lint.per-file-ignores]
 "app/e-commerce/schema/check_models.py" = ["E402"]
 "tests/check_*.py" = ["E402", "E501", "ANN"]
+"tests/test_*.py" = ["E402"]
 "tests/test_hardening.py" = ["E402"]
+"tests/csrf_helper.py" = ["E402"]

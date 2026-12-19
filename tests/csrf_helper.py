@@ -22,12 +22,21 @@ cookie+header pair here. Call again after any client.cookies.clear().
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 from core.security import CSRF_COOKIE_NAME, new_csrf_token
 
 
 def install_csrf(client: object) -> str:
     """Give a TestClient a valid CSRF cookie and matching header."""
     token = new_csrf_token()
-    client.cookies.set(CSRF_COOKIE_NAME, token)  # type: ignore[attr-defined]
-    client.headers["X-CSRF-Token"] = token  # type: ignore[attr-defined]
+    client.cookies.set(CSRF_COOKIE_NAME, token)  # ty: ignore[missing-attribute]
+    client.headers["X-CSRF-Token"] = token  # ty: ignore[missing-attribute]
     return token

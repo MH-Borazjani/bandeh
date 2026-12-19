@@ -32,6 +32,15 @@ Postgres). The Directus mock serves one site_settings row whose
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import sys
 from pathlib import Path
@@ -190,6 +199,36 @@ async def main_async() -> None:
             resp = client.post("/mcp", json={})
             assert resp.status_code != 404, resp.status_code
         print("   [OK] field absent: MCP stays on (default)")
+
+        # 4. Directus down: fail CLOSED — MCP hidden everywhere.
+        reset_cache_for_tests()
+
+        def down_handler(request: httpx.Request) -> httpx.Response:
+            raise httpx.ConnectError("directus down", request=request)
+
+        async with httpx.AsyncClient(
+            transport=httpx.MockTransport(down_handler)
+        ) as mock_down:
+            with TestClient(app) as client:
+                app.state.http_client = mock_down
+                resp = client.get("/")
+                assert resp.status_code == 200, resp.status_code
+                assert MCP_BOX_MARKER not in resp.text, (
+                    "MCP box shown while toggle is unreadable"
+                )
+                resp = client.get("/mcp-guide")
+                assert resp.status_code == 404, resp.status_code
+                resp = client.post("/mcp", json={})
+                assert resp.status_code == 404, resp.status_code
+                assert (
+                    resp.json().get("detail") == "MCP is disabled on this site"
+                ), resp.json()
+                resp = client.get("/sitemap.xml")
+                assert resp.status_code == 200, resp.status_code
+                assert "/mcp-guide" not in resp.text, (
+                    "sitemap must drop /mcp-guide while toggle is unreadable"
+                )
+        print("   [OK] Directus down: MCP fails closed (hidden everywhere)")
     finally:
         app.dependency_overrides.pop(get_db, None)
 

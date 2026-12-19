@@ -14,9 +14,11 @@ design system, dark default, light toggle.
    recipient name, recipient phone and delivery address. Submitting calls
    `POST /orders` (also reachable as `POST /checkout`), then starts the Zibal
    payment (`POST /payments/{id}/start`) and redirects the buyer to Zibal.
-3. **Payment result** (`GET /payments/result`, `templates/payment_result.html`):
-   shown after the buyer returns from Zibal. Success and failure states, with
-   the order number, the Zibal tracking code and next steps.
+3. **Payment result** (`GET /payments/callback`, `templates/payment_result.html`):
+   shown after the buyer returns from Zibal. The route verifies the
+   payment server-to-server with Zibal before rendering the success state
+   (there is no public query-string-only result page). Success and failure
+   states show the order number, the Zibal tracking code and next steps.
 
 ## Delivery address (migration 005)
 
@@ -40,6 +42,7 @@ everywhere.
 
 ## Tests
 
-- `tests/test_purchase_path.py`: 6 tests — cart page 200, checkout page 200,
-  order created with an address in the database, payment result renders the
-  success state and the failure state, JSON callback still returns JSON.
+- `tests/test_purchase_path.py`: cart page 200, checkout page 200, order
+  created with an address in the database, payment result renders the success
+  state and the failure state via the verified callback, JSON callback still
+  returns JSON.

@@ -6,13 +6,17 @@ Directus) again, the app keeps a copy and gives the copy.
 ## Two backends, one interface (`core/cache.py`)
 
 - **Redis** (`RedisCache`) — the real cache in production. `compose.yaml`
-  runs redis:7; point at it with `REDIS_URL`
-  (default `redis://localhost:6379`).
+  runs redis:7; the URL is built from `REDIS_HOST`/`REDIS_PORT` (via
+  `env_settings`) unless `REDIS_URL` overrides it.
 - **Memory** (`MemoryCache`) — a dict with expiry timestamps. Used in
   tests, and as the automatic fallback: if Redis is unreachable,
-  `get_cache()` logs a warning and returns a memory cache. A failed Redis
-  must never take the shop down — the fallback only costs speed, never
-  correctness.
+  `get_cache()` returns a memory cache (a warning in development, an
+  error log in production naming the URL). A failed Redis must never
+  take the shop down — the fallback only costs speed, never correctness.
+
+The same Redis client also backs shared OTP state (codes, cooldowns,
+request history) and the sliding-window rate limiter when several web
+workers run; without Redis both fall back to the in-process store.
 
 Both implement `get` / `set` / `delete` / `delete_by_prefix`, so callers
 never know which backend they use.

@@ -54,6 +54,7 @@ from fastapi import (
 )
 from fastapi.responses import FileResponse, HTMLResponse
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.datastructures import QueryParams
 
 from core.security import CurrentUserDep, RequireStaffDep
 from core.templates import templates
@@ -182,21 +183,21 @@ def _parse_in_stock_param(value: str | None) -> bool:
     return isinstance(value, str) and value.strip().lower() in ("1", "true", "yes")
 
 
-def _parse_spec_filters_from_params(params) -> dict[str, list[str]]:
+def _parse_spec_filters_from_params(params: QueryParams) -> dict[str, list[str]]:
     """Collect every ``spec_<key>`` param and clean it.
 
     Keys and values go through ``clean_spec_filters`` (Phase 3), so a
     bad key or an empty value list means "no filter for that
     attribute", never an error.
     """
-    raw: dict[str, list[object]] = {}
+    raw: dict[str, list[str]] = {}
     for key in params.keys():
         if key.startswith(_SPEC_PARAM_PREFIX):
             raw[key[len(_SPEC_PARAM_PREFIX):]] = params.getlist(key)
     return search_service.clean_spec_filters(raw)
 
 
-def _parse_filter_params(params) -> dict:
+def _parse_filter_params(params: QueryParams) -> dict:
     """All Phase 4 filter params from a request's query params."""
     spec_filters = _parse_spec_filters_from_params(params)
     price_min = _parse_price_param(params.get("price_min"))

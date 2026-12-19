@@ -19,6 +19,15 @@
 No server, no database: pure functions, fixed instants.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import datetime
 import sys
 from pathlib import Path

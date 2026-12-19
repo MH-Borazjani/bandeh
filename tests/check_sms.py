@@ -34,6 +34,15 @@ when the tracking code is newly set), and the OTP dev fallback
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import datetime
 import os
@@ -406,7 +415,7 @@ async def main_async() -> None:
 
     # 12. Missing bodyId with a configured client: clear error, no send, no row ---------
     orig_get_body_id = sms_service._get_body_id  # noqa: SLF001
-    sms_service._get_body_id = lambda kind: None  # noqa: SLF001
+    sms_service._get_body_id = lambda kind: None  # noqa: SLF001  # ty: ignore[invalid-assignment]
     try:
         otp_rows_before = await sms_rows("otp")
         requests_before = len(state["requests"])
@@ -439,7 +448,7 @@ async def main_async() -> None:
 
     # Owner phone: patched for the owner/low-stock checks below -----------------
     orig_owner_phone = sms_service._get_owner_phone
-    sms_service._get_owner_phone = lambda: "09120000000"  # noqa: SLF001
+    sms_service._get_owner_phone = lambda: "09120000000"  # noqa: SLF001  # ty: ignore[invalid-assignment]
     try:
         # 14. Low-stock alert sends once per product (owner pattern) ----------------
         requests_before = len(state["requests"])
@@ -486,7 +495,7 @@ async def main_async() -> None:
         "failed", phone="09121111111", updated_ago_minutes=25 * 60
     )
     orig_factory = scheduler_module.get_session_factory
-    scheduler_module.get_session_factory = lambda: Session  # noqa: SLF001
+    scheduler_module.get_session_factory = lambda: Session  # noqa: SLF001  # ty: ignore[invalid-assignment]
     try:
         task = FailedPaymentReminderTask(interval_seconds=60.0, client=client)
         assert await task.run_once() == 1, "only the 30-minute-old failure is due"
@@ -513,7 +522,7 @@ async def main_async() -> None:
 
     app.dependency_overrides[get_db] = test_get_db
     orig_get_sms_client = sms_service.get_sms_client
-    sms_service.get_sms_client = lambda: client  # noqa: SLF001
+    sms_service.get_sms_client = lambda: client  # noqa: SLF001  # ty: ignore[invalid-assignment]
     try:
         http_client = TestClient(app)
         install_csrf(http_client)

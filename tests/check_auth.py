@@ -12,7 +12,7 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-"""Runnable self-check for auth.py + sms.py + the auth routes.
+"""Runnable self-check for the auth/security services + sms + auth routes.
 
 Run from repo root:
 
@@ -36,29 +36,48 @@ What is checked, in order:
         strangers are bounced to /auth/login -> logout ends it.
 """
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
+import asyncio
 import sys
+import tempfile
 import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 
-import auth
-import sms
-from auth import (
-    OTP_MAX_ATTEMPTS,
+from fastapi import FastAPI, Request, Response
+from fastapi.testclient import TestClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import NullPool
+
+from api.routes.auth import router as auth_router
+from core.security import (
     SESSION_COOKIE_NAME,
-    OtpError,
     create_session,
     delete_session,
-    normalize_phone,
     read_session,
+)
+from db.base import Base
+from db.models.sms_log import SmsLog  # noqa: F401 - register the table
+from db.session import get_db
+from integrations import sms
+from services import auth_service as auth
+from services.auth_service import (
+    OTP_MAX_ATTEMPTS,
+    OtpError,
+    normalize_phone,
     request_otp,
     reset_auth_state,
     verify_otp,
 )
-from auth_routes import router as auth_router
-from fastapi import FastAPI, Request, Response
-from fastapi.testclient import TestClient
 
 
 def _request_with_cookie(cookie_value: str) -> Request:
@@ -173,7 +192,9 @@ def main() -> None:
     assert read_session(_request_with_cookie(token)) == phone
 
     # 11. ...a tampered cookie is rejected like it never existed...
-    tampered = token[:-1] + ("a" if token[-1] != "a" else "b")
+    # Flip a significant character (the very last base64 char can carry
+    # only padding bits, so changing it may decode to the same signature).
+    tampered = token[:-2] + ("a" if token[-2] != "a" else "b") + token[-1]
     assert read_session(_request_with_cookie(tampered)) is None
     assert read_session(_request_with_cookie("")) is None
 
@@ -187,6 +208,33 @@ def main() -> None:
     # 13-17. Full HTTP flow through the real routes.
     flow_app = FastAPI()
     flow_app.include_router(auth_router)
+
+    # The async OTP route logs the SMS row through the request's DB
+    # session, so give the flow test its own throwaway SQLite database.
+    db_file = Path(tempfile.mkdtemp()) / "auth_check.db"
+    flow_engine = create_async_engine(
+        f"sqlite+aiosqlite:///{db_file}", poolclass=NullPool
+    )
+
+    async def _setup_flow_db() -> None:
+        async with flow_engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    asyncio.run(_setup_flow_db())
+    FlowSession = async_sessionmaker(
+        flow_engine, expire_on_commit=False, class_=AsyncSession
+    )
+
+    async def _flow_db() -> object:
+        async with FlowSession() as session:
+            try:
+                yield session
+                await session.commit()
+            except Exception:
+                await session.rollback()
+                raise
+
+    flow_app.dependency_overrides[get_db] = _flow_db
     client = TestClient(flow_app)
 
     # 13. The login page renders.

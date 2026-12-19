@@ -49,15 +49,14 @@ site content must be approved) — OTP is unblocked. The other service
 messages need Enamad + a payment gateway; the shop has no Enamad yet,
 so live use of the non-OTP patterns waits on that (see the doc).
 
-Sync constraint: :func:`send_otp_sync` is the sync entry point for
-the OTP path (``request_otp`` in ``services.auth_service`` is sync,
-and so is the ``/auth/otp/request`` route). When SMS is configured it
-runs the async send with ``asyncio.run()`` on its OWN session from
-``get_session_factory()``. That is only safe because ``request_otp``
-is ever called from sync code — the sync OTP route and the sync
-tests. Never call ``send_otp_sync`` from inside a running event loop
-(``asyncio.run()`` raises there); async callers use
-:func:`send_otp_sms` directly with their own session.
+Sync constraint: :func:`send_otp_sync` is the sync entry point kept
+for sync callers/tests. When SMS is configured it runs the async send
+with ``asyncio.run()`` on its OWN short-lived engine (``NullPool``) so
+it never touches the app's shared asyncpg connection pool from a
+foreign event loop. Never call ``send_otp_sync`` from inside a
+running event loop; async callers (the ``/auth/otp/request`` route
+via :func:`request_otp_async`) use :func:`send_otp_sms` with their
+own request session.
 
 Dev fallback: when the client is unconfigured, the provider calls
 print "[DEV SMS]" and record in ``_DEV_SENT_MESSAGES`` (see
@@ -79,13 +78,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from db.models.order import Order
 from db.models.sms_log import SmsLog, SmsMessageType, SmsStatus
-from services import stock_service
 from integrations.sms import (
     _DEV_LAST_CODE,
     _DEV_SENT_MESSAGES,
     MeliPayamakClient,
     get_sms_client,
 )
+from services import stock_service
 
 logger = logging.getLogger("bandeh.sms_service")
 
@@ -223,7 +222,7 @@ async def send_otp_sms(
     sms_client = client or get_sms_client()
     body_id = _resolve_body_id("otp", sms_client)
     variables = [code]
-    return await log_and_send(
+    row = await log_and_send(
         db,
         phone=phone,
         message_type=SmsMessageType.OTP,
@@ -231,6 +230,13 @@ async def send_otp_sms(
         body_id=body_id,
         send=lambda: sms_client.send_pattern(phone, body_id, variables),
     )
+    if not sms_client.is_configured:
+        # Dev fallback: keep the last code reachable in-process so local
+        # login and tests can complete without a real SMS.
+        from integrations.sms import _DEV_LAST_CODE
+
+        _DEV_LAST_CODE[phone] = code
+    return row
 
 
 async def send_order_paid_sms(
@@ -429,12 +435,33 @@ def send_otp_sync(phone: str, code: str) -> None:
         _DEV_SENT_MESSAGES.append({"phone": phone, "code": code, "type": "otp"})
         return
 
-    async def _run() -> None:
-        from db.session import get_session_factory
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        pass
+    else:
+        raise RuntimeError(
+            "send_otp_sync() cannot run inside an event loop; "
+            "use send_otp_sms() with an async session instead"
+        )
 
-        factory = get_session_factory()
-        async with factory() as session:
-            await send_otp_sms(session, phone, code, client=sms_client)
+    async def _run() -> None:
+        from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+        from sqlalchemy.pool import NullPool
+
+        from db.session import get_engine
+
+        # Private engine + NullPool: a throwaway event loop must never
+        # create or reuse pooled connections bound to the app's loop.
+        engine = create_async_engine(get_engine().url, poolclass=NullPool)
+        try:
+            factory = async_sessionmaker(
+                engine, expire_on_commit=False, class_=AsyncSession
+            )
+            async with factory() as session:
+                await send_otp_sms(session, phone, code, client=sms_client)
+        finally:
+            await engine.dispose()
 
     asyncio.run(_run())
 

@@ -183,26 +183,6 @@ async def payment_callback(
     return _CALLBACK_RESPONSE_ADAPTER.validate_python(result)
 
 
-@router.get("/payments/result", response_class=HTMLResponse)
-async def payment_result_endpoint(
-    request: Request,
-    phone: CurrentUserDep,
-    order_id: Annotated[str | None, Query()] = None,
-    track_id: Annotated[int | None, Query()] = None,
-    status: Annotated[str, Query()] = "success",
-    ref_number: Annotated[str | None, Query()] = None,
-) -> HTMLResponse:
-    """Public: HTML payment result page with success and failure states."""
-    is_success = status in ("success", "paid")
-    return _render_payment_result_page(
-        request=request,
-        phone=phone,
-        is_success=is_success,
-        order_id=order_id,
-        track_id=track_id,
-        ref_number=ref_number,
-    )
-
 
 @router.post("/payments/{order_id}/start")
 async def start_payment_endpoint(

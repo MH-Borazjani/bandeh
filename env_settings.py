@@ -12,6 +12,7 @@
 #
 # You should have received a copy of the GNU Affero General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
+import os
 from functools import lru_cache
 from typing import Literal
 
@@ -19,10 +20,20 @@ from pydantic import Field, PostgresDsn, SecretStr, computed_field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
+def _env_file() -> str | None:
+    """Return the env file to load. Empty ``BANDEH_ENV_FILE`` disables it.
+
+    Tests set ``BANDEH_ENV_FILE=""`` so a developer's real ``.env``
+    (SMS credentials, production settings) never leaks into test runs.
+    """
+    value = os.environ.get("BANDEH_ENV_FILE", ".env")
+    return value or None
+
+
 class Settings(BaseSettings):
     # Configuration for environment variable loading and parsing behavior
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=_env_file(),
         env_file_encoding="utf-8",
         # Ignore unmapped environment variables instead of raising validation errors
         extra="ignore",

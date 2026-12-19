@@ -49,6 +49,7 @@ can reach the shared httpx client (``scope["genabay_app"]``).
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 from collections.abc import AsyncGenerator
@@ -67,11 +68,12 @@ from db.models.user import User
 from db.session import get_session_factory
 from integrations.directus_client import DirectusClient
 from integrations.zibal_client import ZibalClient
-from services import cart_service, order_service, pat_service, payment_service
-from services import stock_service
+from services import cart_service, order_service, pat_service, payment_service, stock_service
 from services.auth_service import normalize_phone
 from services.cart_service import CartError
 from services.order_service import OrderError, OrderItemInput
+
+logger = logging.getLogger("bandeh.mcp")
 
 INSTRUCTIONS = (
     "You are the Genabay shop assistant (home appliances, Bandar Ganaveh, Iran). "
@@ -560,20 +562,24 @@ async def _mcp_enabled(fastapi_app: FastAPI) -> bool:
     """Is the MCP section switched on for this site?
 
     Reads ``site_settings.mcp_enabled`` through the cached site
-    content (Directus, then the hardcoded fallback). Any failure —
-    no shared HTTP client yet, Directus down, cache error — fails
-    OPEN (True): a CMS outage must never turn MCP off by accident.
+    content. Any failure — no shared HTTP client yet, Directus down,
+    cache error — fails CLOSED (False): an admin who switched MCP off
+    must never have it silently come back because the CMS is
+    unreachable, and the MCP surface is not shown until the switch can
+    be read. The fallback site content also carries ``mcp_enabled``
+    False so the guide, sitemap and landing box agree with /mcp.
     """
     try:
         http_client = getattr(fastapi_app.state, "http_client", None)
         if http_client is None:
-            return True
+            return False
         cache = await get_cache()
         client = DirectusClient(http_client, cache=cache)
         site = await client.get_site_content()
         return site["settings"].get("mcp_enabled", True) is not False
-    except Exception:  # noqa: BLE001 - any failure fails open (MCP stays on)
-        return True
+    except Exception:  # noqa: BLE001 - any failure fails closed (MCP off)
+        logger.warning("MCP toggle unreadable; failing closed (MCP disabled)")
+        return False
 
 
 class MCPAuthMiddleware:
@@ -589,8 +595,8 @@ class MCPAuthMiddleware:
     (``site_settings.mcp_enabled``). When it is off, this middleware
     answers 404 for every /mcp request and the SDK app never runs —
     the endpoint, the guide and the landing box all disappear together.
-    A CMS failure fails OPEN (MCP stays on): the fallback settings
-    have ``mcp_enabled`` True, so a Directus outage never kills MCP.
+    A CMS failure fails CLOSED (MCP is off): the switch can only be
+    trusted when it was actually read from Directus.
     """
 
     def __init__(self, app: ASGIApp, fastapi_app: FastAPI) -> None:

@@ -28,8 +28,10 @@ order is: logging -> CORS -> security headers -> rate limiting -> route.
 from __future__ import annotations
 
 import hmac
+import ipaddress
 import logging
 import os
+import secrets
 import time
 from collections.abc import Awaitable, Callable
 
@@ -53,13 +55,18 @@ def get_cors_origins() -> list[str]:
     return [origin.strip() for origin in raw.split(",") if origin.strip()]
 
 
-# Content-Security-Policy: Tailwind is compiled locally to /static/css/tailwind.css.
+# Content-Security-Policy: Tailwind and htmx are served locally from
+# /static (no third-party script CDN), and every script is an external
+# file under /static/js. Inline styles are still used by the design
+# system's <style> block and a few style="" attributes, so style-src
+# keeps 'unsafe-inline'; scripts never get it.
 CONTENT_SECURITY_POLICY = (
     "default-src 'self'; "
-    "script-src 'self' https://cdn.jsdelivr.net https://unpkg.com 'unsafe-inline'; "
-    "style-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; "
+    "script-src 'self'; "
+    "style-src 'self' 'unsafe-inline'; "
     "img-src 'self' data:; "
     "font-src 'self' data:; "
+    "connect-src 'self'; "
     "object-src 'none'; "
     "base-uri 'self'; "
     "frame-ancestors 'none'"
@@ -79,6 +86,44 @@ SECURITY_HEADERS: dict[str, str] = {
 }
 
 
+# Reverse proxies whose X-Forwarded-For header may be believed by
+# default: loopback and private ranges. compose.prod.yaml only exposes
+# Caddy and keeps the web container on an internal Docker network, so
+# the direct peer is Caddy's private address. Override with
+# BANDEH_TRUSTED_PROXIES (comma-separated IPs/CIDRs, or "none").
+_DEFAULT_TRUSTED_PROXIES: tuple[
+    ipaddress.IPv4Network | ipaddress.IPv6Network, ...
+] = (
+    ipaddress.ip_network("127.0.0.0/8"),
+    ipaddress.ip_network("::1/128"),
+    ipaddress.ip_network("10.0.0.0/8"),
+    ipaddress.ip_network("172.16.0.0/12"),
+    ipaddress.ip_network("192.168.0.0/16"),
+    ipaddress.ip_network("fc00::/7"),
+)
+
+
+def _trusted_proxy_networks() -> tuple[
+    ipaddress.IPv4Network | ipaddress.IPv6Network, ...
+]:
+    """Return the networks allowed to supply X-Forwarded-For."""
+    raw = os.environ.get("BANDEH_TRUSTED_PROXIES")
+    if raw is None:
+        return _DEFAULT_TRUSTED_PROXIES
+    if raw.strip().lower() in ("", "none"):
+        return ()
+    networks: list[ipaddress.IPv4Network | ipaddress.IPv6Network] = []
+    for part in raw.split(","):
+        part = part.strip()
+        if not part:
+            continue
+        try:
+            networks.append(ipaddress.ip_network(part, strict=False))
+        except ValueError:
+            logger.warning("Ignoring invalid BANDEH_TRUSTED_PROXIES entry: %r", part)
+    return tuple(networks)
+
+
 class RateLimiter:
     """Sliding-window in-memory rate limiter per client IP for public API routes."""
 
@@ -87,6 +132,7 @@ class RateLimiter:
         default_limit: int = 120,
         default_window: float = 60.0,
         route_limits: dict[str, tuple[int, float]] | None = None,
+        max_tracked_keys: int = 10_000,
     ) -> None:
         self.default_limit = default_limit
         self.default_window = default_window
@@ -94,16 +140,37 @@ class RateLimiter:
             "/auth/otp": (10, 60.0),
             "/auth/verify": (20, 60.0),
         }
+        self.max_tracked_keys = max_tracked_keys
         self._requests: dict[str, list[float]] = {}
 
+    @staticmethod
+    def _is_trusted_proxy(host: str) -> bool:
+        try:
+            ip = ipaddress.ip_address(host)
+        except ValueError:
+            return False
+        return any(ip in net for net in _trusted_proxy_networks())
+
     def get_client_ip(self, request: Request) -> str:
-        """Extract client IP address respecting X-Forwarded-For."""
+        """Extract the client IP, trusting X-Forwarded-For only from proxies.
+
+        A direct client can send any X-Forwarded-For value it likes;
+        reading it unconditionally let an attacker rotate fake IPs to
+        dodge the limiter and grow the in-memory table without bound.
+        """
+        peer = request.client.host if request.client else "127.0.0.1"
         forwarded = request.headers.get("x-forwarded-for")
-        if forwarded:
-            return forwarded.split(",")[0].strip()
-        if request.client:
-            return request.client.host
-        return "127.0.0.1"
+        if forwarded and self._is_trusted_proxy(peer):
+            for candidate in forwarded.split(","):
+                candidate = candidate.strip()
+                if not candidate:
+                    continue
+                try:
+                    ipaddress.ip_address(candidate)
+                except ValueError:
+                    continue
+                return candidate
+        return peer
 
     def is_rate_limited_route(self, path: str) -> bool:
         """Only public API routes are throttled; skip assets, health, and metadata."""
@@ -130,12 +197,8 @@ class RateLimiter:
             )
         )
 
-    def check(self, request: Request) -> tuple[bool, int, float]:
-        """Check if request is allowed. Returns (allowed, limit, retry_after)."""
-        path = request.url.path
-        if not self.is_rate_limited_route(path):
-            return True, self.default_limit, 0.0
-
+    def _route_limit(self, path: str) -> tuple[int, float, str]:
+        """Return (limit, window, matched_prefix) for a request path."""
         limit = self.default_limit
         window = self.default_window
         matched_prefix = "general"
@@ -145,11 +208,23 @@ class RateLimiter:
                 window = r_window
                 matched_prefix = prefix
                 break
+        return limit, window, matched_prefix
+
+    def check(self, request: Request) -> tuple[bool, int, float]:
+        """Check if request is allowed. Returns (allowed, limit, retry_after)."""
+        path = request.url.path
+        if not self.is_rate_limited_route(path):
+            return True, self.default_limit, 0.0
+
+        limit, window, matched_prefix = self._route_limit(path)
 
         ip = self.get_client_ip(request)
         key = f"{ip}:{matched_prefix}"
         now = time.monotonic()
         cutoff = now - window
+
+        if key not in self._requests and len(self._requests) >= self.max_tracked_keys:
+            self._prune_stale(now)
 
         history = self._requests.get(key, [])
         history = [ts for ts in history if ts > cutoff]
@@ -163,6 +238,77 @@ class RateLimiter:
         history.append(now)
         self._requests[key] = history
         return True, limit, 0.0
+
+    async def check_async(self, request: Request) -> tuple[bool, int, float]:
+        """Shared sliding-window check through Redis, memory as fallback.
+
+        Multiple web workers must enforce one limit per client, not one
+        limit per worker. When Redis is reachable the window is a sorted
+        set keyed by client IP; when it is not, the in-process ``check``
+        runs unchanged.
+        """
+        path = request.url.path
+        if not self.is_rate_limited_route(path):
+            return True, self.default_limit, 0.0
+
+        limit, window, matched_prefix = self._route_limit(path)
+        from core import cache as cache_module
+
+        try:
+            redis = await cache_module.get_redis_client()
+        except Exception as exc:  # noqa: BLE001 - fall back to memory
+            logger.warning("Redis rate limiter unavailable (%s); memory fallback", exc)
+            redis = None
+        if redis is None:
+            return self.check(request)
+
+        ip = self.get_client_ip(request)
+        key = f"bandeh:ratelimit:{ip}:{matched_prefix}"
+        now = time.time()
+        member = f"{now:.6f}:{secrets.token_hex(4)}"
+        try:
+            await redis.zremrangebyscore(key, "-inf", now - window)
+            count = await redis.zcard(key)
+            if count >= limit:
+                oldest = await redis.zrange(key, 0, 0, withscores=True)
+                oldest_ts = float(oldest[0][1]) if oldest else now
+                retry_after = max(1.0, window - (now - oldest_ts))
+                return False, limit, retry_after
+            await redis.zadd(key, {member: now})
+            await redis.expire(key, max(1, int(window) + 1))
+            return True, limit, 0.0
+        except Exception as exc:  # noqa: BLE001 - Redis error -> memory limiter
+            logger.warning(
+                "Redis rate limiter failed (%s); using in-memory limiter",
+                type(exc).__name__,
+            )
+            return self.check(request)
+
+    def _prune_stale(self, now: float) -> None:
+        """Drop expired keys (and evict oldest if still at the cap).
+
+        Without a bound the per-IP dict grows forever as clients cycle
+        through addresses, which is an easy memory-exhaustion vector.
+        """
+        max_window = max(
+            [self.default_window, *(window for _, window in self.route_limits.values())]
+        )
+        threshold = now - max_window
+        stale = [
+            key
+            for key, timestamps in self._requests.items()
+            if not timestamps or max(timestamps) <= threshold
+        ]
+        for key in stale:
+            self._requests.pop(key, None)
+        if len(self._requests) >= self.max_tracked_keys:
+            ordered = sorted(
+                self._requests.items(),
+                key=lambda item: max(item[1]) if item[1] else float("-inf"),
+            )
+            overflow = len(self._requests) - self.max_tracked_keys + 1
+            for key, _timestamps in ordered[:overflow]:
+                self._requests.pop(key, None)
 
     def reset(self) -> None:
         """Clear all recorded request history (useful for tests)."""
@@ -226,7 +372,7 @@ async def rate_limit_middleware(
 ) -> Response:
     """Throttle requests to public API routes, returning 429 when limits are breached."""
     if os.environ.get("BANDEH_RATE_LIMIT_ENABLED", "1") != "0":
-        allowed, limit, retry_after = default_rate_limiter.check(request)
+        allowed, limit, retry_after = await default_rate_limiter.check_async(request)
         if not allowed:
             detail_msg = "تعداد درخواست‌ها بیش از حد مجاز است. لطفاً کمی بعد دوباره تلاش کنید."
             content = f'{{"detail":"{detail_msg}"}}'.encode()
@@ -280,9 +426,10 @@ async def csrf_middleware(
     )
 
     cookie_token = request.cookies.get(CSRF_COOKIE_NAME)
-    minted = not verify_csrf_token(cookie_token)
-    if minted:
+    minted = False
+    if not cookie_token or not verify_csrf_token(cookie_token):
         cookie_token = new_csrf_token()
+        minted = True
     request.state.csrf_token = cookie_token
 
     response = await _csrf_guard(request, call_next, cookie_token)

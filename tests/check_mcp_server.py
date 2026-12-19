@@ -23,11 +23,21 @@ in-memory SQLite engine, like the other check_* files.
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import json
 import sys
 import uuid
 from pathlib import Path
+from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 
@@ -99,6 +109,12 @@ def _mock_handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(200, json={"result": 100, "trackId": 1234567890})
     if path == "/items/categories":
         return httpx.Response(200, json={"data": CATEGORIES})
+    if path in (
+        "/items/trust_badges",
+        "/items/legal_pages",
+        "/items/certification_badges",
+    ):
+        return httpx.Response(200, json={"data": []})
     if path == "/items/products":
         cat = request.url.params.get("filter[category][_eq]")
         ids = request.url.params.get("filter[id][_in]")
@@ -116,7 +132,24 @@ def _mock_handler(request: httpx.Request) -> httpx.Response:
                 return httpx.Response(200, json={"data": row})
         return httpx.Response(404, json={"errors": [{"message": "not found"}]})
     if path == "/items/site_settings":
-        return httpx.Response(200, json={"data": []})
+        # MCP fails closed when Directus is down, so this check must
+        # supply an explicit enabled site_settings row.
+        return httpx.Response(
+            200,
+            json={
+                "data": [
+                    {
+                        "id": 1,
+                        "site_title": "فروشگاه تست",
+                        "site_tagline": "شعار تست",
+                        "hero_title": "تیتر تست",
+                        "hero_subtitle": "زیرتیتر تست",
+                        "sells_used": False,
+                        "mcp_enabled": True,
+                    }
+                ]
+            },
+        )
     return httpx.Response(404, json={"errors": [{"message": "unknown"}]})
 
 
@@ -173,7 +206,7 @@ class McpClient:
         payload = self._call_raw("tools/list")
         return [t["name"] for t in payload["result"]["tools"]]
 
-    def call_tool(self, name: str, args: dict, token: str | None = None) -> dict:
+    def call_tool(self, name: str, args: dict, token: str | None = None) -> Any:
         payload = self._call_raw(
             "tools/call", {"name": name, "arguments": args}, token=token
         )

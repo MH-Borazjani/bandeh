@@ -57,25 +57,44 @@ class OrderError(Exception):
         self.detail = detail
 
 
-async def load_order(db: AsyncSession, order_id: uuid.UUID) -> Order | None:
-    """Load an order with its items and attempts (async has no lazy load)."""
-    result = await db.execute(
+async def load_order(
+    db: AsyncSession, order_id: uuid.UUID, *, for_update: bool = False
+) -> Order | None:
+    """Load an order with its items and attempts (async has no lazy load).
+
+    ``for_update=True`` takes a row lock on the order row. Payment code
+    uses it as the single serialization point per order (lock order →
+    payment attempts → stock rows, always in that order).
+    """
+    query = (
         select(Order)
         .where(Order.id == order_id)
         .options(selectinload(Order.items), selectinload(Order.attempts))
     )
+    if for_update:
+        # Lock only the orders row (Order.user is lazy="joined", so a
+        # plain FOR UPDATE would also lock the user row), and refresh any
+        # stale cached state.
+        query = query.with_for_update(of=Order).execution_options(
+            populate_existing=True
+        )
+    result = await db.execute(query)
     return result.scalar_one_or_none()
 
 
 async def load_order_for_user(
-    db: AsyncSession, order_id: uuid.UUID, user_id: uuid.UUID
+    db: AsyncSession,
+    order_id: uuid.UUID,
+    user_id: uuid.UUID,
+    *,
+    for_update: bool = False,
 ) -> Order | None:
     """Load an order only when it belongs to ``user_id`` (else None).
 
     Returning None for another user's order is deliberate: the route
     answers 404 either way, so order ids cannot be probed.
     """
-    order = await load_order(db, order_id)
+    order = await load_order(db, order_id, for_update=for_update)
     if order is None or order.user_id != user_id:
         return None
     return order

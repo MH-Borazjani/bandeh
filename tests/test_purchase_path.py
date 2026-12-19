@@ -24,6 +24,15 @@ Covers:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import json
 import sys
@@ -437,6 +446,18 @@ class PurchasePathTests(unittest.TestCase):
         self.assertIn("راهنمای مراحل بعدی", html)
         self.assertIn("۷۲ ساعت", html)
         self.assertIn("تلاش مجدد برای پرداخت", html)
+
+    def test_public_result_page_is_gone(self) -> None:
+        """The old query-string-only /payments/result page must not exist.
+
+        It showed a success state based purely on ?status=success with no
+        gateway verification; only the verified callback renders results.
+        """
+        resp = self.client.get(
+            "/payments/result",
+            params={"status": "success", "order_id": "fake", "ref_number": "123"},
+        )
+        self.assertEqual(resp.status_code, 404)
 
     def test_json_callback_stays_functional_for_api_callers(self) -> None:
         """Calling /payments/callback without HTML accept must return JSON response model."""

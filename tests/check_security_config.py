@@ -23,6 +23,15 @@ sessions with a known/public fallback key (code review 2026-12-14).
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import os
 import sys
 import types
@@ -42,7 +51,7 @@ def _broken_settings_module() -> types.ModuleType:
     def get_settings() -> None:
         raise RuntimeError("settings unavailable in test")
 
-    module.get_settings = get_settings  # type: ignore[attr-defined]
+    module.get_settings = get_settings  # ty: ignore[missing-attribute]
     return module
 
 

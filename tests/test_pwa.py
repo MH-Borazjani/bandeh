@@ -20,6 +20,15 @@ icons, and the PWA tags on every page). Run from repo root:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import json
 import sys
 import unittest
@@ -90,7 +99,9 @@ class TestPwa(unittest.TestCase):
         self.assertIn('rel="manifest" href="/manifest.webmanifest"', base)
         self.assertIn('name="theme-color"', base)
         self.assertIn('rel="apple-touch-icon"', base)
-        self.assertIn('navigator.serviceWorker.register("/sw.js")', base)
+        self.assertIn('src="/static/js/pwa.js"', base)
+        pwa_js = (APP_DIR / "static" / "js" / "pwa.js").read_text(encoding="utf-8")
+        self.assertIn('navigator.serviceWorker.register("/sw.js")', pwa_js)
 
     def test_apple_touch_icon_served(self) -> None:
         r = self.client.get("/static/img/icons/apple-touch-icon.png")

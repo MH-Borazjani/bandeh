@@ -32,12 +32,20 @@ no live Postgres).
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import asyncio
 import os
 import sys
 import uuid
 from pathlib import Path
-from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app" / "e-commerce"))
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -168,7 +176,7 @@ async def main_async() -> None:
 
     app.dependency_overrides[get_db] = test_get_db
     orig_get_sms_client = sms_service.get_sms_client
-    sms_service.get_sms_client = lambda: client  # noqa: SLF001
+    sms_service.get_sms_client = lambda: client  # noqa: SLF001  # ty: ignore[invalid-assignment]
     try:
         http_client = TestClient(app)
         order_a_id = await make_order("paid")
@@ -272,7 +280,7 @@ async def main_async() -> None:
                 transport=make_failing_transport()
             ),
         )
-        sms_service.get_sms_client = lambda: failing_client  # noqa: SLF001
+        sms_service.get_sms_client = lambda: failing_client  # noqa: SLF001  # ty: ignore[invalid-assignment]
         resp = http_client.post(
             f"/internal/directus/orders/{order_c_id}/status",
             json={"status": "shipped", "tracking_code": "TRK-FAIL"},
@@ -286,7 +294,7 @@ async def main_async() -> None:
         assert len(failed_rows) == 1, failed_rows
         assert failed_rows[0].status == SmsStatus.FAILED, failed_rows[0]
         print("   [OK] SMS failure -> 200, order shipped, sms_log failed")
-        sms_service.get_sms_client = lambda: client  # noqa: SLF001
+        sms_service.get_sms_client = lambda: client  # noqa: SLF001  # ty: ignore[invalid-assignment]
     finally:
         sms_service.get_sms_client = orig_get_sms_client  # noqa: SLF001
         app.dependency_overrides.pop(get_db, None)

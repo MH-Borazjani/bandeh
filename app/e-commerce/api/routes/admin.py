@@ -52,11 +52,11 @@ from schema.admin import (
     AdminOverviewRead,
     SearchReindexRead,
 )
+from services.fulfillment_service import update_fulfillment_and_notify
 from services.order_service import (
     OrderError,
     list_all_orders,
     load_order,
-    update_order_fulfillment,
 )
 from services.search_index_service import sync_products_index
 
@@ -313,16 +313,10 @@ async def admin_update_order_status(
     if order_before is None:
         raise HTTPException(status_code=404, detail="order not found")
 
-    status_before = order_before.status
-    # The tracking SMS goes out ONLY the first time a tracking code is
-    # set: capture the code before this update (order_before and the
-    # updated order are the same ORM identity, so read it now).
-    tracking_before = order_before.tracking_code
-
     try:
-        updated_order = await update_order_fulfillment(
+        updated_order = await update_fulfillment_and_notify(
             db,
-            order_id=order_id,
+            order_before,
             new_status=target_status,
             tracking_code=target_tracking_code,
         )
@@ -332,20 +326,6 @@ async def admin_update_order_status(
         return _render_admin_order_detail_page(
             request, order_before, staff.phone, error_message=exc.detail
         )
-
-    # If order moved to shipped, send SMS notification — only when the
-    # order had no tracking code before this update.
-    if (
-        target_status == "shipped"
-        and status_before != "shipped"
-        and not tracking_before
-    ):
-        try:
-            from services.sms_service import send_tracking_sms
-
-            await send_tracking_sms(db, updated_order)
-        except Exception:
-            pass
 
     if is_json_request or (
         "application/json" in accept and "text/html" not in accept
@@ -390,33 +370,15 @@ async def admin_patch_order_fulfillment(
     if order_before is None:
         raise HTTPException(status_code=404, detail="order not found")
 
-    status_before = order_before.status
-    # Same first-time-only guard as the form endpoint above: the
-    # tracking SMS fires only when the order had no tracking code
-    # before this update.
-    tracking_before = order_before.tracking_code
-
     try:
-        updated_order = await update_order_fulfillment(
+        updated_order = await update_fulfillment_and_notify(
             db,
-            order_id=order_id,
+            order_before,
             new_status=payload.status,
             tracking_code=payload.tracking_code,
         )
     except OrderError as exc:
         raise HTTPException(status_code=400, detail=exc.detail) from exc
-
-    if (
-        payload.status == "shipped"
-        and status_before != "shipped"
-        and not tracking_before
-    ):
-        try:
-            from services.sms_service import send_tracking_sms
-
-            await send_tracking_sms(db, updated_order)
-        except Exception:
-            pass
 
     return AdminOrderRead(
         id=updated_order.id,

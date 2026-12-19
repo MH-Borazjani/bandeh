@@ -520,6 +520,28 @@
     }
   }
 
+  /* "Show more" toggles (landing categories and header pre-search
+     filters). Handled here by delegation so templates need no inline
+     onclick handlers and the CSP can forbid inline scripts. */
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("[data-toggle-more]");
+    if (!btn) return;
+    var selector = btn.getAttribute("data-toggle-more");
+    if (!selector) return;
+    var extras = document.querySelectorAll("." + selector);
+    if (!extras.length) return;
+    var willShow = extras[0].classList.contains("hidden");
+    extras.forEach(function (el) {
+      el.classList.toggle("hidden", !willShow);
+    });
+    var label = btn.querySelector("span");
+    if (label) {
+      var more = btn.getAttribute("data-label-more") || "";
+      var less = btn.getAttribute("data-label-less") || "";
+      label.textContent = willShow ? less : more;
+    }
+  });
+
   function wirePage() {
     applyTheme(getTheme());
     updateCartBadge();

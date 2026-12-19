@@ -37,12 +37,18 @@ if config.config_file_name is not None:
 # Model metadata for 'autogenerate' support
 target_metadata = Base.metadata
 
-# Inject database URL dynamically from environment settings
+# Inject database URL dynamically from environment settings.
+# Never swallow a configuration error here: silently falling back to
+# the placeholder URL in alembic.ini could run migrations against the
+# wrong database (or fail with a confusing connection error).
 try:
     settings = get_settings()
-    config.set_main_option("sqlalchemy.url", settings.sync_database_url)
-except Exception:
-    pass
+except Exception as exc:  # noqa: BLE001 - re-raised with a clear message
+    raise RuntimeError(
+        "Alembic could not load settings; check .env / POSTGRES_* variables "
+        "before running migrations"
+    ) from exc
+config.set_main_option("sqlalchemy.url", settings.sync_database_url)
 
 
 def run_migrations_offline() -> None:

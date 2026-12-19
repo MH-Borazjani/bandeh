@@ -27,6 +27,15 @@ Verifies the 8 owner fixes:
 
 from __future__ import annotations
 
+import sys as _sys
+from pathlib import Path as _Path
+
+_sys.path.insert(0, str(_Path(__file__).resolve().parent))
+from _test_env import install_test_env  # noqa: E402
+
+install_test_env()
+
+
 import sys
 import unittest
 from pathlib import Path

@@ -135,12 +135,32 @@ async def _lock_order_products(
 
 
 async def _live_attempt(db: AsyncSession, order_id: uuid.UUID) -> PaymentAttempt | None:
-    """The order's live waiting attempt, if one exists."""
+    """The order's live waiting attempt, if one exists.
+
+    Must be called while holding the order row lock (``start_payment``):
+    the lock is what makes "no live attempt" + "create one" atomic. The
+    partial unique index on payment_attempts is the database backstop.
+    """
     result = await db.execute(
-        select(PaymentAttempt).where(
+        select(PaymentAttempt)
+        .where(
             PaymentAttempt.order_id == order_id,
             PaymentAttempt.status == PaymentStatus.WAITING.value,
         )
+        .execution_options(populate_existing=True)
+    )
+    return result.scalar_one_or_none()
+
+
+async def _lock_attempt(
+    db: AsyncSession, attempt_id: uuid.UUID
+) -> PaymentAttempt | None:
+    """Load one attempt row with FOR UPDATE, refreshing any cached state."""
+    result = await db.execute(
+        select(PaymentAttempt)
+        .where(PaymentAttempt.id == attempt_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
     return result.scalar_one_or_none()
 
@@ -190,7 +210,11 @@ async def start_payment(
     on stock) or ZibalError/ValueError (gateway refused — the hold is
     already released when those reach the caller).
     """
-    order = await load_order_for_user(db, order_id, user_id)
+    # Lock the order row first: this serialises two concurrent start
+    # requests for the same order (and follows the global lock order:
+    # order -> payment attempts -> stock rows). Without it both requests
+    # could see "no live attempt" and reserve stock twice.
+    order = await load_order_for_user(db, order_id, user_id, for_update=True)
     if order is None:
         raise OrderError("order not found")
 
@@ -262,13 +286,22 @@ async def handle_callback(
     Returns a dict: {"status": paid | already_paid | failed | unknown |
     error, ...}. The browser's ?success&status are never used to decide.
     """
-    result = await db.execute(
-        select(PaymentAttempt)
-        .where(PaymentAttempt.track_id == track_id)
-        .with_for_update()
+    # Find the attempt without a lock only to learn its order id.
+    hint_result = await db.execute(
+        select(PaymentAttempt).where(PaymentAttempt.track_id == track_id)
     )
-    attempt = result.scalar_one_or_none()
-    if attempt is None or str(attempt.order_id) != order_id:
+    hint_attempt = hint_result.scalar_one_or_none()
+    if hint_attempt is None or str(hint_attempt.order_id) != order_id:
+        return {"status": "unknown", "track_id": track_id}
+
+    # Lock in the global order (order -> attempt -> stock) so this can
+    # never deadlock with start/cancel/cleanup and so the cleanup job
+    # sees a paid order and backs off.
+    order = await load_order(db, hint_attempt.order_id, for_update=True)
+    if order is None:  # the order vanished; nothing sane to do
+        return {"status": "error", "track_id": track_id, "reason": "order_missing"}
+    attempt = await _lock_attempt(db, hint_attempt.id)
+    if attempt is None:
         return {"status": "unknown", "track_id": track_id}
 
     # Exactly-once: an already-paid attempt changes nothing, ever.
@@ -280,9 +313,6 @@ async def handle_callback(
         }
 
     verify = await zibal.verify_payment(track_id)
-    order = await load_order(db, attempt.order_id)
-    if order is None:  # the order vanished; nothing sane to do
-        return {"status": "error", "track_id": track_id, "reason": "order_missing"}
 
     if verify.result in (RESULT_OK, RESULT_ALREADY_VERIFIED):
         if verify.amount is not None and verify.amount != attempt.amount_rial:
@@ -331,22 +361,26 @@ async def cancel_payment(
     when the order is missing or not yours; returns False when it
     exists but cannot be cancelled (already paid, failed, expired).
     """
-    order = await load_order_for_user(db, order_id, user_id)
+    order = await load_order_for_user(db, order_id, user_id, for_update=True)
     if order is None:
         raise OrderError("order not found")
     if order.status not in (OrderStatus.CREATED.value, OrderStatus.WAITING_PAYMENT.value):
         return False
-    if order.status == OrderStatus.WAITING_PAYMENT.value:
-        await _release_reservation(db, order)
     result = await db.execute(
-        select(PaymentAttempt).where(
+        select(PaymentAttempt)
+        .where(
             PaymentAttempt.order_id == order.id,
             PaymentAttempt.status.in_(
                 [PaymentStatus.CREATED.value, PaymentStatus.WAITING.value]
             ),
         )
+        .with_for_update()
+        .execution_options(populate_existing=True)
     )
-    for attempt in result.scalars():
+    attempts = list(result.scalars())
+    if order.status == OrderStatus.WAITING_PAYMENT.value:
+        await _release_reservation(db, order)
+    for attempt in attempts:
         attempt.status = PaymentStatus.FAILED.value
     order.status = OrderStatus.FAILED.value
     await db.commit()
@@ -364,27 +398,40 @@ async def release_expired_reservations(
     """
     cutoff = utcnow() - datetime.timedelta(minutes=hold_minutes)
     result = await db.execute(
-        select(PaymentAttempt).where(
+        select(PaymentAttempt.id, PaymentAttempt.order_id).where(
             PaymentAttempt.status == PaymentStatus.WAITING.value
         )
     )
+    candidates = list(result.all())
     count = 0
-    for attempt in result.scalars().all():
+    for attempt_id, order_id in candidates:
+        # Lock order first, then attempt — the same order every other
+        # payment path uses. Re-check BOTH statuses after locking so a
+        # concurrent callback that already marked the order paid is
+        # never overwritten, and a released hold is never freed twice.
+        order = await load_order(db, order_id, for_update=True)
+        attempt = await _lock_attempt(db, attempt_id)
+        if (
+            order is None
+            or attempt is None
+            or order.status != OrderStatus.WAITING_PAYMENT.value
+            or attempt.status != PaymentStatus.WAITING.value
+        ):
+            # Release any row locks taken for a skipped candidate.
+            await db.commit()
+            continue
         created_at = attempt.created_at
         if created_at.tzinfo is None:
             # SQLite stores no timezone; values were written as UTC.
             created_at = created_at.replace(tzinfo=datetime.UTC)
         if created_at >= cutoff:
-            continue
-        order = await load_order(db, attempt.order_id)
-        if order is None or order.status != OrderStatus.WAITING_PAYMENT.value:
+            await db.commit()
             continue
         await _release_reservation(db, order)
         attempt.status = PaymentStatus.EXPIRED.value
         order.status = OrderStatus.EXPIRED.value
-        count += 1
-    if count:
         await db.commit()
+        count += 1
     return count
 
 

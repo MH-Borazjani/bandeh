@@ -34,7 +34,16 @@ import uuid
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
-from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, Integer, String
+from sqlalchemy import (
+    BigInteger,
+    CheckConstraint,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    text,
+)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from db.base import Base, TimestampMixin
@@ -60,6 +69,15 @@ class PaymentAttempt(Base, TimestampMixin):
 
     __table_args__ = (
         CheckConstraint("amount_rial >= 0", name="ck_payment_attempts_amount_nonnegative"),
+        # At most one live try per order. Two concurrent start requests
+        # can never create two attempts (and reserve stock twice).
+        Index(
+            "uq_payment_attempts_one_live_per_order",
+            "order_id",
+            unique=True,
+            postgresql_where=text("status IN ('created', 'waiting')"),
+            sqlite_where=text("status IN ('created', 'waiting')"),
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(
