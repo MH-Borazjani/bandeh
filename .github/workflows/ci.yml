@@ -1,0 +1,42 @@
+# Copyright (C) 2026 Mohammadhossein Borazjani
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU Affero General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# Run the test suite, linter and type checker on every push and PR.
+# Python version matches the production image (dockerfile: python:3.12).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Run tests
+        run: uv run python -m unittest discover -s tests
+
+      - name: Lint (ruff)
+        run: uv run ruff check
+
+      - name: Type check (ty)
+        run: uv run ty check
