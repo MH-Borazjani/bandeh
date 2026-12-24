@@ -19,7 +19,7 @@
   .hero-split{flex-direction:row;min-height:430px}
   .hero-split-text{flex:1;padding:3rem}
   .hero-title{font-size:3rem}
-  .hero-split-media{flex:1.15;min-height:430px;clip-path:polygon(12% 0,100% 0,100% 100%,0 100%);-webkit-mask-image:linear-gradient(to right,transparent,#000 38%);mask-image:linear-gradient(to right,transparent,#000 38%)}
+  .hero-split-media{flex:1.15;min-height:430px;-webkit-mask-image:linear-gradient(to left,transparent,#000 45%);mask-image:linear-gradient(to left,transparent,#000 45%)}
 }
 
 /* Best sellers: category tabs + horizontal scroll cards. */
