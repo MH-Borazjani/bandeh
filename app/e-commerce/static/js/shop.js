@@ -626,6 +626,14 @@
     }
   });
 
+  // Horizontal scroll arrows (best sellers): delegated, HTMX-safe.
+  document.addEventListener("click", function (event) {
+    var btn = event.target.closest("[data-scroll-left]");
+    if (!btn) return;
+    var row = document.getElementById(btn.getAttribute("data-scroll-left"));
+    if (row) row.scrollBy({ left: -320, behavior: "smooth" });
+  });
+
   window.addEventListener("popstate", function () {
     updateActiveNav();
   });

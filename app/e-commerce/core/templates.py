@@ -69,6 +69,16 @@ templates.env.filters["compact_price"] = to_compact_price
 
 cast(dict[str, Any], templates.env.globals)["base_template"] = "base.html"
 
+# Cache-bust the stylesheet: browsers kept the old tailwind.css after a
+# redesign, so new template classes rendered unstyled. The version is the
+# file's mtime, so every CSS change produces a fresh URL automatically.
+_CSS_FILE = TEMPLATES_DIR.parent / "static" / "css" / "tailwind.css"
+try:
+    _css_version = str(int(_CSS_FILE.stat().st_mtime))
+except OSError:
+    _css_version = "0"
+cast(dict[str, Any], templates.env.globals)["css_version"] = _css_version
+
 
 def _htmx_context_processor(request: object) -> dict[str, object]:
     """Provide HTMX layout flags and dynamic base template."""

@@ -24,7 +24,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>{% block title %}{{ site.settings.site_title }}{% if site.settings.title_suffix %} | {{ site.settings.title_suffix }}{% endif %}{% endblock %}</title>
   <!-- Compiled Tailwind CSS (built at build time) -->
-  <link rel="stylesheet" href="/static/css/tailwind.css">
+  <link rel="stylesheet" href="/static/css/tailwind.css?v={{ css_version }}">
   <!-- HTMX for reactive forms -->
   <script src="/static/js/htmx.min.js"></script>
   <style>

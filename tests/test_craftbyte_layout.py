@@ -154,13 +154,13 @@ class CraftbyteLayoutTests(unittest.TestCase):
         self.assertIn("دسته‌بندی‌ها", html)
         self.assertIn("مشاهده همه", html)
 
-        # Grid row
-        self.assertIn("grid-cols-3", html)
+        # Category tiles row
+        self.assertIn("categories-list", html)
 
         # Category photos with object-cover (fallback data: fridge + washer)
         self.assertIn("/static/img/product-fridge.jpg", html)
         self.assertIn("/static/img/product-washer.jpg", html)
-        self.assertIn("object-cover", html)
+        self.assertIn("best-card-img", html)
 
         # Item count in Persian digits with the word کالا
         self.assertIn("کالا", html)
@@ -172,7 +172,8 @@ class CraftbyteLayoutTests(unittest.TestCase):
         html = resp.text
 
         # Exact heading
-        self.assertIn("پرفروش‌ترین‌ها", html)
+        self.assertIn("پرفروش‌های", html)
+        self.assertIn("best-scroll", html)
 
         # No fake colour variants: the old hardcoded مشکی/سفید text is
         # gone — the condition label (نو / دست دوم + stars) replaced it.
@@ -182,7 +183,7 @@ class CraftbyteLayoutTests(unittest.TestCase):
 
         # Round plus button with data-add-to-cart
         self.assertIn("data-add-to-cart", html)
-        self.assertIn("rounded-full", html)
+        self.assertIn("best-add", html)
 
     def test_fixed_bottom_navigation_bar(self) -> None:
         """Bottom nav has فروشگاه, دسته‌بندی‌ها, سبد خرید with cart-count badge, حساب کاربری."""

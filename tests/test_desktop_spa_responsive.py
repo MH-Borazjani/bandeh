@@ -200,12 +200,12 @@ class DesktopAndSpaTests(unittest.TestCase):
         self.assertIn("مشاهده بیشتر دسته‌ها", html)
 
     def test_best_sellers_multi_column_grid_desktop(self) -> None:
-        """Best sellers section becomes multi-column grid on desktop."""
+        """Best sellers section is a horizontal scroll row."""
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         html = resp.text
 
-        self.assertIn("lg:grid lg:grid-cols-2 xl:grid-cols-3", html)
+        self.assertIn("best-scroll", html)
 
     def test_product_page_two_columns_desktop(self) -> None:
         """Product page becomes two columns on desktop: info right, photo left."""

@@ -21,3 +21,23 @@
   .hero-title{font-size:3rem}
   .hero-split-media{flex:1.15;min-height:430px;clip-path:polygon(12% 0,100% 0,100% 100%,0 100%);-webkit-mask-image:linear-gradient(to right,transparent,#000 38%);mask-image:linear-gradient(to right,transparent,#000 38%)}
 }
+
+/* Best sellers: category tabs + horizontal scroll cards. */
+.best-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:1rem;margin-bottom:1.2rem}
+.best-title{font-size:1.6rem;font-weight:900;margin-top:.3rem}
+.best-tabs{display:flex;flex-wrap:wrap;gap:.5rem}
+.best-tab{padding:.55rem 1.1rem;border-radius:.8rem;font-weight:700;font-size:.88rem;border:1px solid rgba(127,127,127,.35)}
+.best-tab-active{background:#111827;color:#fff;border-color:#111827}
+.best-scroll-wrap{position:relative}
+.best-scroll{display:flex;gap:1rem;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:.6rem;scrollbar-width:thin}
+.best-card{flex:0 0 240px;scroll-snap-align:start;border-radius:1.4rem;overflow:hidden;display:flex;flex-direction:column}
+.best-card-img{display:block;aspect-ratio:4/3;overflow:hidden}
+.best-card-img img{width:100%;height:100%;object-fit:cover;display:block}
+.best-card-body{padding:1rem;display:flex;flex-direction:column;gap:.5rem;flex:1}
+.best-card-name{font-weight:800;font-size:.98rem;line-height:1.7}
+.best-card-foot{margin-top:auto;display:flex;align-items:center;justify-content:space-between;gap:.5rem}
+.best-price{display:flex;align-items:baseline;gap:.3rem;font-size:.8rem}
+.best-price .theme-accent{font-weight:900;font-size:1.05rem}
+.best-add{width:38px;height:38px;border-radius:999px;font-size:1.2rem;font-weight:800;cursor:pointer}
+.best-arrow{position:absolute;inset-inline-end:.4rem;top:38%;width:46px;height:46px;border-radius:999px;font-size:1.6rem;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:2}
+@media(min-width:1024px){.best-title{font-size:2.1rem}.best-card{flex-basis:280px}}

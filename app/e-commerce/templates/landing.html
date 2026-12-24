@@ -142,92 +142,71 @@
   {% endif %}
 </section>
 
-<!-- 3. BEST SELLERS ROWS (Multi-column grid on desktop) -->
+<!-- 3. BEST SELLERS — horizontal scroll row with category tabs
+     (reference pattern: Momtaz Kala "پرفروش‌ها"). Products and
+     categories stay dynamic from Directus; tabs link to category pages. -->
 <section id="products" class="mb-10 lg:mb-16" aria-label="پرفروش‌ترین کالاها">
-  <div class="flex items-center justify-between mb-4 px-1">
-    <h2 class="text-base sm:text-lg lg:text-xl font-bold theme-text-main">
-      پرفروش‌ترین‌ها
-    </h2>
-    <span class="text-xs sm:text-sm theme-text-muted font-medium">بهترین‌های امروز</span>
+  <div class="best-head">
+    <div>
+      <span class="hero-eyebrow theme-accent">منتخب امروز</span>
+      <h2 class="best-title theme-text-main">پرفروش‌های {{ site.settings.site_title }}</h2>
+    </div>
+    <nav class="best-tabs" aria-label="دسته‌بندی پرفروش‌ها">
+      {% for cat in categories[:5] %}
+      <a href="/category/{{ cat.name }}" hx-get="/category/{{ cat.name }}" hx-target="main" hx-push-url="true"
+         class="best-tab{% if loop.first %} best-tab-active{% endif %}">{{ cat.name }}</a>
+      {% endfor %}
+    </nav>
   </div>
 
-  <!-- Multi-column grid on desktop: lg:grid lg:grid-cols-2 xl:grid-cols-3 -->
-  <div class="space-y-3 lg:space-y-0 lg:grid lg:grid-cols-2 xl:grid-cols-3 lg:gap-4">
-    {% for p in products %}
-    {% if p.image_path %}
-      {% set prod_img = '/static/img/' ~ p.image_path %}
-    {% elif 'fridge' in p.name.lower() or 'یخچال' in p.name %}
-      {% set prod_img = '/static/img/product-fridge.jpg' %}
-    {% elif 'tv' in p.name.lower() or 'تلویزیون' in p.name %}
-      {% set prod_img = '/static/img/product-tv.jpg' %}
-    {% elif 'wash' in p.name.lower() or 'لباسشویی' in p.name %}
-      {% set prod_img = '/static/img/product-washer.jpg' %}
-    {% else %}
-      {% set prod_img = '/static/img/product-fridge.jpg' %}
-    {% endif %}
-    <!-- Best seller row card: thumbnail on right in RTL, info in middle, round + button on left in RTL -->
-    <div class="theme-bg-card theme-border border rounded-2xl p-3.5 sm:p-4 flex items-center justify-between gap-3 hover:border-neutral-700 transition-colors">
-      <!-- Thumbnail on the right in RTL: a link to the product page -->
-      {% if p.id %}
-      <a href="/products/{{ p.id }}"
-         hx-get="/products/{{ p.id }}"
-         hx-target="main"
-         hx-push-url="true"
-         class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl theme-bg-card-subtle theme-border border shrink-0 overflow-hidden block">
-        <img src="{{ prod_img }}"
-             alt="{{ p.name }}"
-             class="w-full h-full object-cover">
-      </a>
+  <div class="best-scroll-wrap">
+    <div id="best-scroll" class="best-scroll">
+      {% for p in products %}
+      {% if p.image_path %}
+        {% set prod_img = '/static/img/' ~ p.image_path %}
+      {% elif 'fridge' in p.name.lower() or 'یخچال' in p.name %}
+        {% set prod_img = '/static/img/product-fridge.jpg' %}
+      {% elif 'tv' in p.name.lower() or 'تلویزیون' in p.name %}
+        {% set prod_img = '/static/img/product-tv.jpg' %}
+      {% elif 'wash' in p.name.lower() or 'لباسشویی' in p.name %}
+        {% set prod_img = '/static/img/product-washer.jpg' %}
       {% else %}
-      <div class="w-16 h-16 sm:w-20 sm:h-20 rounded-xl theme-bg-card-subtle theme-border border shrink-0 overflow-hidden">
-        <img src="{{ prod_img }}"
-             alt="{{ p.name }}"
-             class="w-full h-full object-cover">
-      </div>
+        {% set prod_img = '/static/img/product-fridge.jpg' %}
       {% endif %}
-
-      <!-- Middle: Name, variant, price -->
-      <div class="flex-1 min-w-0 px-2 sm:px-3 text-right">
+      <article class="best-card theme-bg-card theme-border border">
         {% if p.id %}
-        <a href="/products/{{ p.id }}"
-           hx-get="/products/{{ p.id }}"
-           hx-target="main"
-           hx-push-url="true"
-           class="hover:underline block">
-          <h3 class="font-bold theme-text-main text-sm sm:text-base truncate leading-snug">{{ p.name }}</h3>
+        <a href="/products/{{ p.id }}" hx-get="/products/{{ p.id }}" hx-target="main" hx-push-url="true" class="best-card-img">
+          <img src="{{ prod_img }}" alt="{{ p.name }}" loading="lazy">
         </a>
         {% else %}
-        <h3 class="font-bold theme-text-main text-sm sm:text-base truncate leading-snug">{{ p.name }}</h3>
+        <div class="best-card-img"><img src="{{ prod_img }}" alt="{{ p.name }}" loading="lazy"></div>
         {% endif %}
-
-        <div class="mt-1">
-          {{ condition_label(p.condition | default('new'), p.condition_stars, site.settings.sells_used) }}
-        </div>
-
-        <!-- Compact price -->
-        {% set cp = p.price_toman | compact_price %}
-        <div class="flex items-center gap-2.5 mt-1.5 flex-wrap">
-          <div class="flex items-baseline gap-1 pl-1">
-            <span class="theme-accent font-black text-sm sm:text-base">{{ cp.value }}</span>
-            {% if cp.unit %}<span class="theme-text-muted text-[11px]">{{ cp.unit }}</span>{% endif %}
-            <span class="theme-text-muted text-[11px]">تومان</span>
+        <div class="best-card-body">
+          {% if p.id %}
+          <a href="/products/{{ p.id }}" hx-get="/products/{{ p.id }}" hx-target="main" hx-push-url="true" class="hover:underline">
+            <h3 class="best-card-name theme-text-main">{{ p.name }}</h3>
+          </a>
+          {% else %}
+          <h3 class="best-card-name theme-text-main">{{ p.name }}</h3>
+          {% endif %}
+          <div>{{ condition_label(p.condition | default('new'), p.condition_stars, site.settings.sells_used) }}</div>
+          {% set cp = p.price_toman | compact_price %}
+          <div class="best-card-foot">
+            <div class="best-price">
+              <span class="theme-accent">{{ cp.value }}</span>
+              {% if cp.unit %}<span class="theme-text-muted">{{ cp.unit }}</span>{% endif %}
+              <span class="theme-text-muted">تومان</span>
+            </div>
+            <button type="button" class="best-add theme-btn-secondary" data-add-to-cart
+                    data-product-id="{% if p.id %}{{ p.id }}{% else %}sample-{{ loop.index }}{% endif %}"
+                    data-product-name="{{ p.name }}" aria-label="افزودن به سبد">+</button>
           </div>
         </div>
-      </div>
-
-      <!-- Round plus button on the left in RTL -->
-      <button type="button"
-              class="w-9 h-9 sm:w-10 sm:h-10 rounded-full border border-neutral-700 hover:border-amber-500 theme-btn-secondary flex items-center justify-center shrink-0 text-base font-bold select-none cursor-pointer hover:text-white transition-colors"
-              data-add-to-cart
-              data-product-id="{% if p.id %}{{ p.id }}{% else %}sample-{{ loop.index }}{% endif %}"
-              data-product-name="{{ p.name }}"
-              aria-label="افزودن به سبد">
-        <svg class="w-4 h-4 pointer-events-none" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4"/>
-        </svg>
-      </button>
+      </article>
+      {% endfor %}
     </div>
-    {% endfor %}
+    <button type="button" class="best-arrow theme-bg-card theme-border border" aria-label="اسکرول محصولات"
+            data-scroll-left="best-scroll">‹</button>
   </div>
 </section>
 
