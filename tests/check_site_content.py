@@ -515,7 +515,7 @@ async def main_async() -> None:
     assert r.status_code == 200, r.status_code
     mcp_pos = r.text.index("هوش مصنوعی‌ات را به فروشگاهمون وصل کن")
     insta_pos = r.text.index("ما را در اینستاگرام دنبال کنید")
-    hero_pos = r.text.index("خانه‌ی مدرن، زندگی بهتر")
+    hero_pos = r.text.index("hero-split")
     assert mcp_pos < insta_pos < hero_pos, "MCP box first, Instagram second, both above the hero"
     assert 'data-copy-text="https://genabay.ir/mcp"' in r.text
     assert 'href="https://chatgpt.com/plugins"' in r.text and 'target="_blank"' in r.text

@@ -125,18 +125,17 @@ class CraftbyteLayoutTests(unittest.TestCase):
         self.assertIn('href="/cart"', header_html)
 
     def test_hero_card_structure(self) -> None:
-        """Hero card contains product photo, glow, exact Persian text, and NO dots."""
+        """Hero split contains product photo, exact Persian text, and NO dots."""
         resp = self.client.get("/")
         self.assertEqual(resp.status_code, 200)
         html = resp.text
 
-        # Photo & glow
-        self.assertIn("/static/img/hero-fridge.jpg", html)
-        self.assertIn("object-cover", html)
-        self.assertIn("blur-3xl", html)
+        # Photo in split panel
+        self.assertIn("/static/img/product-tv.jpg", html)
+        self.assertIn("hero-split", html)
 
         # Exact Persian strings
-        self.assertIn("تازه‌ها", html)
+        self.assertIn("پیشنهاد ویژه این هفته", html)
         self.assertIn("خانه‌ی مدرن، زندگی بهتر", html)
         self.assertIn("وسایل ضروری مدرن برای هر لحظه از روز", html)
         self.assertIn("مشاهده محصولات", html)

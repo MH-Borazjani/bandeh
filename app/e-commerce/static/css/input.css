@@ -18,3 +18,26 @@
     line-height: 1.5rem;
   }
 }
+
+/* Hero split layout (landing): text right in RTL, diagonal photo panel left.
+   Plain CSS so it survives Tailwind rebuilds via input.css. */
+.hero-split{display:flex;flex-direction:column}
+.hero-split-text{padding:1.5rem;display:flex;flex-direction:column;justify-content:center;gap:.9rem}
+.hero-eyebrow{font-size:.8rem;font-weight:700;display:flex;align-items:center;gap:.5rem}
+.hero-eyebrow::after{content:"";width:2rem;height:2px;background:currentColor;border-radius:2px}
+.hero-title{font-size:1.9rem;font-weight:900;line-height:1.35}
+.hero-subtitle{font-size:.95rem;line-height:1.9}
+.hero-ctas{display:flex;flex-wrap:wrap;gap:.6rem;margin-top:.4rem}
+.hero-cta-primary,.hero-cta-secondary{display:inline-flex;align-items:center;justify-content:center;border-radius:.9rem;padding:.8rem 1.6rem;font-weight:800;font-size:.95rem;min-height:48px}
+.hero-trust{display:flex;flex-wrap:wrap;gap:1rem;list-style:none;margin:0;padding:0;font-size:.82rem}
+.hero-trust li::before{content:"✓ ";color:#10b981;font-weight:900}
+.hero-split-media{position:relative;min-height:240px;-webkit-mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent);mask-image:linear-gradient(to bottom,transparent,#000 12%,#000 88%,transparent)}
+.hero-split-media img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-badge{position:absolute;bottom:1rem;inset-inline-start:1rem;border-radius:1rem;padding:.7rem 1rem;display:flex;flex-direction:column;gap:.15rem;font-size:.85rem;box-shadow:0 10px 30px rgba(0,0,0,.25)}
+.hero-badge span{font-size:.75rem}
+@media(min-width:1024px){
+  .hero-split{flex-direction:row;min-height:430px}
+  .hero-split-text{flex:1;padding:3rem}
+  .hero-title{font-size:3rem}
+  .hero-split-media{flex:1.15;min-height:430px;clip-path:polygon(12% 0,100% 0,100% 100%,0 100%);-webkit-mask-image:linear-gradient(to right,transparent,#000 18%);mask-image:linear-gradient(to right,transparent,#000 18%)}
+}

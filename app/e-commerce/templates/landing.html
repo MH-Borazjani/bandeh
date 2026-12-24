@@ -53,36 +53,31 @@
   </div>
 </section>
 
-<!-- 1. HERO CARD -->
+<!-- 1. HERO — split layout, trust-first pattern (reference: Momtaz Kala).
+     Text stays dynamic from Directus (hero_title / hero_subtitle);
+     only the layout is fixed. No slider: one honest hero, no dead controls. -->
 <section class="mb-8 lg:mb-12" aria-label="پیشنهاد ویژه">
-  <div class="theme-bg-card theme-border border rounded-3xl p-5 sm:p-6 lg:p-10 relative overflow-hidden shadow-2xl">
-    <!-- Soft glow behind the product photo on the left in RTL -->
-    <div class="absolute -left-8 -bottom-8 sm:-left-4 sm:-bottom-4 w-44 h-44 sm:w-60 sm:h-60 lg:w-80 lg:h-80 bg-amber-500/20 rounded-full blur-3xl pointer-events-none"></div>
-    <div class="absolute left-8 top-1/4 w-32 h-32 lg:w-48 lg:h-48 bg-amber-600/15 rounded-full blur-2xl pointer-events-none"></div>
-
-    <div class="relative z-10 flex flex-col lg:flex-row items-center justify-between gap-6 lg:gap-14">
-      <!-- Right side in RTL: Text & CTA -->
-      <div class="flex-1 text-right">
-        <span class="inline-block text-[11px] sm:text-xs lg:text-sm font-semibold theme-accent tracking-wider mb-2">
-          تازه‌ها
-        </span>
-        <h1 class="text-2xl sm:text-3xl lg:text-4xl xl:text-5xl font-black theme-text-main leading-tight mb-2 lg:mb-4">
-          {{ site.settings.hero_title }}
-        </h1>
-        <p class="text-xs sm:text-sm lg:text-base theme-text-muted mb-5 lg:mb-7 leading-relaxed max-w-xs sm:max-w-md">
-          {{ site.settings.hero_subtitle }}
-        </p>
-        <a href="#products"
-           class="inline-flex items-center justify-center rounded-full px-6 py-2.5 lg:px-8 lg:py-3.5 font-bold text-xs sm:text-sm lg:text-base theme-btn-accent shadow-lg shadow-amber-950/40 hover:opacity-95 transition-opacity">
-          مشاهده محصولات
-        </a>
+  <div class="hero-split theme-bg-card theme-border border rounded-3xl overflow-hidden shadow-2xl">
+    <div class="hero-split-text">
+      <span class="hero-eyebrow theme-accent">پیشنهاد ویژه این هفته</span>
+      <h1 class="hero-title theme-text-main">{{ site.settings.hero_title }}</h1>
+      <p class="hero-subtitle theme-text-muted">{{ site.settings.hero_subtitle }}</p>
+      <div class="hero-ctas">
+        <a href="#products" class="hero-cta-primary theme-btn-accent">مشاهده محصولات</a>
+        <a href="/categories" hx-get="/categories" hx-target="main" hx-push-url="true"
+           class="hero-cta-secondary theme-btn-secondary">بهترین انتخاب کدام است؟</a>
       </div>
-
-      <!-- Left side in RTL: Big Product Photo with glow (fills whole box, object-cover, side by side on desktop) -->
-      <div class="w-44 sm:w-56 lg:w-80 xl:w-96 h-48 sm:h-60 lg:h-72 xl:h-80 rounded-2xl lg:rounded-3xl overflow-hidden shrink-0 relative flex items-center justify-center">
-        <img src="/static/img/hero-fridge.jpg"
-             alt="خانه‌ی مدرن، زندگی بهتر"
-             class="w-full h-full object-cover drop-shadow-2xl relative z-10">
+      <ul class="hero-trust theme-text-muted">
+        <li>مشاوره رایگان</li>
+        <li>ضمانت اصالت کالا</li>
+        <li>ارسال به سراسر کشور</li>
+      </ul>
+    </div>
+    <div class="hero-split-media">
+      <img src="/static/img/product-tv.jpg" alt="{{ site.settings.hero_title }}">
+      <div class="hero-badge theme-bg-card theme-border border">
+        <strong class="theme-text-main">لوازم خانگی اصل</strong>
+        <span class="theme-text-muted">از اقتصادی تا حرفه‌ای</span>
       </div>
     </div>
   </div>
